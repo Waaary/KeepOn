@@ -1,0 +1,19 @@
+#!/bin/bash
+# keepon-hook —— 让 Agent 告诉 KeepOn「我还在干活」
+# 用法: keepon-hook <session_id> <event>
+#   event 常见值: start / tool / notify / stop
+# Claude Code 的 hooks 里这样接:
+#   "command": "/path/to/keepon-hook $CLAUDE_SESSION_ID tool"
+set -u
+
+sid="${1:-default}"
+event="${2:-tool}"
+
+dir="$HOME/Library/Application Support/KeepOn/sessions"
+mkdir -p "$dir" 2>/dev/null || exit 0
+
+safe="$(printf '%s' "$sid" | tr -cd 'A-Za-z0-9._-')"
+[ -z "$safe" ] && safe="default"
+
+printf '%s %s\n' "$(date +%s)" "$event" > "$dir/$safe" 2>/dev/null || exit 0
+exit 0
