@@ -106,11 +106,7 @@ struct PanelView: View {
                 } label: {
                     Text("结束保活")
                 }
-                .buttonStyle(PrimaryButtonStyle(enabled: false))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Theme.danger.opacity(0.35), lineWidth: 1)
-                )
+                .buttonStyle(DangerButtonStyle())
             } else {
                 Button {
                     keeper.start(lid: settings.lidModeDefault && keeper.privilegeGranted)

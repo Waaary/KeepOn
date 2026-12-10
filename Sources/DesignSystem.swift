@@ -103,6 +103,24 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+struct DangerButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Theme.danger.opacity(configuration.isPressed ? 0.20 : 0.12))
+            )
+            .foregroundStyle(Theme.danger)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Theme.danger.opacity(0.28), lineWidth: 1)
+            )
+    }
+}
+
 struct GhostButtonStyle: ButtonStyle {
     var tint: Color = .secondary
 

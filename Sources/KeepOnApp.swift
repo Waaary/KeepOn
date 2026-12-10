@@ -11,6 +11,9 @@ struct KeepOnApp: App {
         if CommandLine.arguments.contains("--selftest") {
             SelfTest.run()
         }
+        if CommandLine.arguments.contains("--powertest") {
+            SelfTest.powerToggle()
+        }
     }
 
     var body: some Scene {
@@ -35,6 +38,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = PowerKeeper.shared
+
+        let args = CommandLine.arguments
+        if args.contains("--preview") {
+            NSApp.activate(ignoringOtherApps: true)
+            PreviewWindow.showPanel(startTimer: true)
+            return
+        }
+        if args.contains("--preview-settings") {
+            NSApp.activate(ignoringOtherApps: true)
+            PreviewWindow.showSettings()
+            return
+        }
+
         if !UserDefaults.standard.bool(forKey: "keepon.didWelcome") {
             UserDefaults.standard.set(true, forKey: "keepon.didWelcome")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {

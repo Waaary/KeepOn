@@ -6,6 +6,34 @@ import IOKit.pwr_mgt
 @MainActor
 enum SelfTest {
 
+    /// `KeepOn --powertest`：真的写一次系统休眠开关再复位，验证免密通道能打通
+    static func powerToggle() -> Never {
+        print("KeepOn 免密通道测试 · \(Date())")
+        print(String(repeating: "-", count: 46))
+        guard Privilege.isGranted() else {
+            print("❌ 还没有可用规则，先跑一次授权")
+            exit(1)
+        }
+
+        let before = SystemProbe.isSystemSleepDisabled()
+        print("初始 SleepDisabled = \(before)")
+
+        let on = Privilege.setSystemSleepDisabled(true)
+        Thread.sleep(forTimeInterval: 0.8)
+        let afterOn = SystemProbe.isSystemSleepDisabled()
+        print("\(on && afterOn ? "✅" : "❌") 写入 disablesleep 1 → 现在 = \(afterOn)")
+
+        let off = Privilege.setSystemSleepDisabled(false)
+        Thread.sleep(forTimeInterval: 0.8)
+        let afterOff = SystemProbe.isSystemSleepDisabled()
+        print("\(off && !afterOff ? "✅" : "❌") 复位 disablesleep 0 → 现在 = \(afterOff)")
+
+        let ok = afterOn && !afterOff
+        print(String(repeating: "-", count: 46))
+        print(ok ? "免密通道可用，且已复位" : "有问题，请检查 sudoers 规则")
+        exit(ok ? 0 : 1)
+    }
+
     static func run() -> Never {
         var failures = 0
         func check(_ name: String, _ passed: Bool, _ detail: String) {
