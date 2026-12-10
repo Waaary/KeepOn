@@ -238,7 +238,8 @@ final class PowerKeeper: ObservableObject {
 
     private func createAssertion() {
         var id: IOPMAssertionID = 0
-        let name = "KeepOn · Agent 正在执行长任务" as CFString
+        // 断言名走 ASCII：带中文时 pmset 会显示成空字符串
+        let name = "KeepOn - Agent task running" as CFString
         let result = IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),

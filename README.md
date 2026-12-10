@@ -10,7 +10,7 @@
 
 | 需求 | 做法 |
 | --- | --- |
-| 用 Agent 做任务时别断 | `IOPMAssertionCreateWithName` 持 `PreventUserIdleSystemSleep`，名字是「KeepOn · Agent 正在执行长任务」 |
+| 用 Agent 做任务时别断 | `IOPMAssertionCreateWithName` 持 `PreventUserIdleSystemSleep`，名字是 `KeepOn - Agent task running`（ASCII，中文名在 `pmset` 里会显示成空） |
 | 合盖后仍联网 | 合盖模式写 `pmset -a disablesleep 1`（合盖也不睡）；关掉即复位 |
 | 只在用某个 App 时保活 | `keepon-hook` 写会话心跳，App 读心跳判断 Agent 是否在干活，空闲超宽限期自动放开 |
 | 提示已保持多久 | 菜单栏秒表 + 面板大字计时 + 距上次睡眠 / 本次开机 / 是否被打断 |
