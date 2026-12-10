@@ -6,15 +6,16 @@ struct SettingsView: View {
 
     @State private var autoLaunch = LoginItem.isEnabled()
     @State private var busy = false
+    @State private var tab = PreviewState.tab
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("通用", systemImage: "gearshape") }
-            gates.tabItem { Label("闸门", systemImage: "shield.lefthalf.filled") }
-            authorize.tabItem { Label("授权", systemImage: "key") }
-            about.tabItem { Label("关于", systemImage: "info.circle") }
+        TabView(selection: $tab) {
+            general.tabItem { Label("通用", systemImage: "gearshape") }.tag(0)
+            gates.tabItem { Label("闸门", systemImage: "shield.lefthalf.filled") }.tag(1)
+            authorize.tabItem { Label("授权", systemImage: "key") }.tag(2)
+            about.tabItem { Label("关于", systemImage: "info.circle") }.tag(3)
         }
-        .frame(width: 460, height: 380)
+        .frame(width: 500, height: 420)
         .padding(.top, 4)
     }
 
@@ -34,13 +35,14 @@ struct SettingsView: View {
             }
 
             Section("Agent 判定") {
-                HStack {
-                    Text("会话空闲宽限期")
-                    Spacer()
-                    Text("\(Int(settings.graceMinutes)) 分钟")
-                        .foregroundStyle(.secondary)
+                Stepper(value: $settings.graceMinutes, in: 1...60, step: 1) {
+                    HStack {
+                        Text("会话空闲宽限期")
+                        Spacer()
+                        Text("\(Int(settings.graceMinutes)) 分钟")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Slider(value: $settings.graceMinutes, in: 1...60, step: 1)
                 Text("由随包的 keepon-hook 在每次工具调用时写一条会话记录，超过宽限期没有新记录就认为任务结束。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -54,26 +56,28 @@ struct SettingsView: View {
     private var gates: some View {
         Form {
             Section("时长") {
-                HStack {
-                    Text("单次最长保活")
-                    Spacer()
-                    Text(String(format: "%.1f 小时", settings.maxHours))
-                        .foregroundStyle(.secondary)
+                Stepper(value: $settings.maxHours, in: 0.5...12, step: 0.5) {
+                    HStack {
+                        Text("单次最长保活")
+                        Spacer()
+                        Text(String(format: "%.1f 小时", settings.maxHours))
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Slider(value: $settings.maxHours, in: 0.5...12, step: 0.5)
                 Text("到点无条件放开，避免通宵跑任务把机器架在高温里。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Section("电量") {
-                HStack {
-                    Text("电量下限")
-                    Spacer()
-                    Text("\(Int(settings.minBattery))%")
-                        .foregroundStyle(.secondary)
+                Stepper(value: $settings.minBattery, in: 10...80, step: 5) {
+                    HStack {
+                        Text("电量下限")
+                        Spacer()
+                        Text("\(Int(settings.minBattery))%")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Slider(value: $settings.minBattery, in: 10...80, step: 5)
                 Toggle("非合盖模式也要求接电源", isOn: $settings.requireAC)
             }
 

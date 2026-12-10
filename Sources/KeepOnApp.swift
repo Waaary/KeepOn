@@ -47,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if args.contains("--preview-settings") {
             NSApp.activate(ignoringOtherApps: true)
+            if let tabArg = args.first(where: { $0.hasPrefix("--tab=") }),
+               let value = Int(tabArg.replacingOccurrences(of: "--tab=", with: "")) {
+                PreviewState.tab = value
+            }
             PreviewWindow.showSettings()
             return
         }

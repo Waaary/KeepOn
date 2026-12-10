@@ -4,6 +4,12 @@ import AppKit
 /// 开发用：把面板/设置页放进普通窗口，方便截图和像素级检查。
 /// 用法：KeepOn --preview  /  KeepOn --preview-settings
 @MainActor
+/// 预览时想直接落到哪个设置分页
+enum PreviewState {
+    static var tab = 0
+}
+
+@MainActor
 enum PreviewWindow {
 
     private static var windows: [NSWindow] = []
