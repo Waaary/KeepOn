@@ -86,6 +86,10 @@ open dist/KeepOn.app           # 菜单栏出现闪电图标
 ✅ 释放断言
 ```
 
+跑过 `--powertest` 之后，`pmset -g` 会回到 `SleepDisabled 0`，不留状态。
+
+**没有验证到的**：真正把盖子合上那一刻的表现。这一步物理上需要人手合盖，脚本验不了；能验的相邻环节（合盖状态读取、提权写入与回读、断言建与放、四道闸门）都已实测通过。
+
 ## 接上 Agent（可选）
 
 `keepon-hook <session_id> <event>` 每次写一行 `时间戳 事件` 到 `~/Library/Application Support/KeepOn/sessions/<id>`。在 Claude Code 的 hooks 里挂上：
