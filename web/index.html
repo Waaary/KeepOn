@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KeepOn · 合上盖子，任务接着跑</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#070b16;
+  --bg-soft:#0c1222;
+  --card:rgba(255,255,255,.035);
+  --line:rgba(255,255,255,.09);
+  --text:#e9eefc;
+  --muted:#94a1be;
+  --teal:#2ac7bd;
+  --blue:#3b74ea;
+  --warn:#f4a83a;
+  --danger:#ee5b5b;
+  --radius:18px;
+  --sans:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--sans);
+  background:var(--bg);
+  color:var(--text);
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  background:
+    radial-gradient(900px 520px at 78% -8%,rgba(59,116,234,.22),transparent 62%),
+    radial-gradient(760px 460px at 8% 6%,rgba(42,199,189,.16),transparent 60%),
+    linear-gradient(180deg,rgba(255,255,255,.02),transparent 30%);
+  pointer-events:none;
+  z-index:0;
+}
+a{color:inherit;text-decoration:none}
+.wrap{width:min(1120px,calc(100% - 48px));margin:0 auto;position:relative;z-index:1}
+
+/* ---------- 导航 ---------- */
+.nav{
+  position:sticky;top:0;z-index:50;
+  backdrop-filter:blur(18px) saturate(160%);
+  background:rgba(7,11,22,.72);
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
+.nav-inner{
+  display:flex;align-items:center;gap:28px;
+  height:62px;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+.brand img{width:26px;height:26px;border-radius:7px;display:block}
+.brand span{font-size:15px}
+.nav-links{display:flex;gap:22px;margin-left:auto}
+.nav-links a{
+  font-size:13.5px;color:var(--muted);transition:color .18s;
+}
+.nav-links a:hover{color:var(--text)}
+.nav-cta{
+  font-size:13px;font-weight:600;
+  padding:8px 16px;border-radius:999px;
+  background:linear-gradient(135deg,var(--teal),var(--blue));
+  color:#03121c;
+}
+.nav-cta:hover{filter:brightness(1.08)}
+
+/* ---------- 英雄区 ---------- */
+.hero{
+  display:grid;
+  grid-template-columns:1.08fr .92fr;
+  gap:56px;
+  align-items:center;
+  padding:76px 0 84px;
+}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12.5px;color:var(--muted);
+  border:1px solid var(--line);border-radius:999px;
+  padding:6px 13px;margin-bottom:22px;
+  background:rgba(255,255,255,.03);
+}
+.eyebrow i{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--teal);box-shadow:0 0 0 4px rgba(42,199,189,.16);
+  display:block;
+}
+h1{
+  font-size:clamp(34px,4.4vw,58px);
+  line-height:1.12;
+  font-weight:900;
+  letter-spacing:-.5px;
+  margin-bottom:20px;
+}
+h1 em{
+  font-style:normal;
+  background:linear-gradient(120deg,var(--teal),#7aa8ff 60%,var(--blue));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.lede{font-size:16.5px;color:var(--muted);max-width:520px;margin-bottom:30px}
+.lede b{color:#cfdcf5;font-weight:500}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:12px 22px;border-radius:12px;
+  font-size:14px;font-weight:600;
+  transition:transform .16s,filter .16s;
+}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:linear-gradient(135deg,var(--teal),var(--blue));color:#04121d}
+.btn-ghost{border:1px solid var(--line);color:var(--text);background:rgba(255,255,255,.03)}
+.hero-meta{margin-top:22px;font-size:12.5px;color:#6c7b99;display:flex;gap:16px;flex-wrap:wrap}
+.hero-meta span{display:inline-flex;align-items:center;gap:6px}
+.hero-meta i{width:4px;height:4px;border-radius:50%;background:#4a5a7d;display:block}
+
+/* 面板展示 */
+.showcase{position:relative;display:flex;justify-content:center}
+.showcase::after{
+  content:"";position:absolute;inset:12% 6% 4%;
+  background:radial-gradient(closest-side,rgba(59,116,234,.35),transparent 72%);
+  filter:blur(28px);z-index:0;
+}
+.shot{
+  position:relative;z-index:1;
+  width:min(340px,100%);
+  border-radius:22px;
+  box-shadow:0 30px 80px -30px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.08);
+  display:block;
+}
+.float-tag{
+  position:absolute;z-index:2;
+  font-size:11.5px;color:#cfe0ff;
+  background:rgba(12,20,38,.86);
+  border:1px solid rgba(120,160,255,.28);
+  border-radius:10px;padding:7px 11px;
+  box-shadow:0 12px 30px -12px rgba(0,0,0,.8);
+  backdrop-filter:blur(8px);
+}
+.float-tag.t1{top:8%;left:-6%}
+.float-tag.t2{bottom:14%;right:-4%}
+
+/* ---------- 通用区块 ---------- */
+section{padding:72px 0;position:relative;z-index:1}
+.sec-head{margin-bottom:38px;max-width:640px}
+.sec-tag{
+  font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--teal);font-weight:600;margin-bottom:12px;
+}
+.sec-head h2{font-size:clamp(24px,2.8vw,34px);font-weight:800;letter-spacing:-.3px;margin-bottom:12px}
+.sec-head p{color:var(--muted);font-size:15px}
+
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+
+.card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:24px;
+  transition:border-color .2s,transform .2s,background .2s;
+}
+.card:hover{border-color:rgba(122,168,255,.32);transform:translateY(-2px);background:rgba(255,255,255,.055)}
+.card .num{
+  font-family:var(--mono);font-size:11px;color:var(--teal);
+  letter-spacing:.1em;margin-bottom:14px;display:block;
+}
+.card h3{font-size:16px;font-weight:700;margin-bottom:8px}
+.card p{font-size:13.5px;color:var(--muted)}
+.card .ico{
+  width:34px;height:34px;border-radius:10px;margin-bottom:16px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,rgba(42,199,189,.2),rgba(59,116,234,.2));
+  border:1px solid rgba(122,168,255,.2);
+  font-size:16px;
+}
+
+/* ---------- 截图区 ---------- */
+.shots-block{
+  display:grid;grid-template-columns:.85fr 1.15fr;gap:44px;align-items:center;
+}
+.shot-stack{display:flex;flex-direction:column;gap:14px}
+.tabbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tabbar button{
+  font-family:inherit;font-size:13px;cursor:pointer;
+  padding:7px 14px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);
+  color:var(--muted);transition:all .18s;
+}
+.tabbar button.on{
+  color:#04121d;font-weight:600;
+  background:linear-gradient(135deg,var(--teal),var(--blue));
+  border-color:transparent;
+}
+.shot-panel{
+  max-width:560px;
+  border-radius:16px;overflow:hidden;
+  border:1px solid var(--line);
+  box-shadow:0 24px 60px -30px rgba(0,0,0,.9);
+}
+.shot-panel img{display:block;width:100%;height:auto}
+.spec{list-style:none;display:flex;flex-direction:column;gap:14px}
+.spec li{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--muted)}
+.spec li b{color:var(--text);font-weight:600}
+.spec li i{
+  flex:0 0 auto;margin-top:6px;
+  width:6px;height:6px;border-radius:2px;
+  background:linear-gradient(135deg,var(--teal),var(--blue));
+  display:block;
+}
+
+/* ---------- 原理 ---------- */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;position:relative}
+.flow-item{
+  padding:22px;border-radius:var(--radius);
+  border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
+}
+.flow-item .step{
+  font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--blue);margin-bottom:12px;display:block;
+}
+.flow-item h3{font-size:15.5px;margin-bottom:8px}
+.flow-item p{font-size:13px;color:var(--muted)}
+.flow-item code{font-family:var(--mono);font-size:12px;color:#a9c4ff}
+
+.code{
+  margin-top:26px;
+  border:1px solid var(--line);border-radius:14px;
+  background:#080d19;
+  overflow:hidden;
+}
+.code-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.06);
+  font-size:11.5px;color:#6f80a3;font-family:var(--mono);
+}
+.code pre{
+  padding:16px;overflow-x:auto;
+  font-family:var(--mono);font-size:12.5px;line-height:1.7;color:#bcd0f4;
+}
+.code .k{color:#f08ab0}
+.code .s{color:#8ee0b8}
+
+/* ---------- 对比表 ---------- */
+.table-wrap{
+  border:1px solid var(--line);border-radius:var(--radius);
+  overflow:hidden;background:rgba(255,255,255,.02);
+}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:13px 18px;text-align:left;border-bottom:1px solid rgba(255,255,255,.06)}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#7c8aa8;font-weight:600;background:rgba(255,255,255,.03)}
+td:first-child{color:#d6e2f8}
+td:not(:first-child),th:not(:first-child){text-align:center;width:150px}
+tr:last-child td{border-bottom:none}
+.yes{color:var(--teal);font-weight:700}
+.no{color:#5c6a89}
+.keep{background:rgba(42,199,189,.06)}
+.keep td{color:#e6fbf8}
+
+/* ---------- 安装 ---------- */
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:14px;margin-bottom:26px}
+.steps li{
+  counter-increment:s;position:relative;
+  padding:18px 20px 18px 62px;
+  border:1px solid var(--line);border-radius:14px;
+  background:rgba(255,255,255,.03);
+  font-size:14px;color:var(--muted);
+  list-style:none;
+}
+.steps li::before{
+  content:counter(s);
+  position:absolute;left:20px;top:18px;
+  width:26px;height:26px;border-radius:9px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:12px;font-weight:600;color:#04121d;
+  background:linear-gradient(135deg,var(--teal),var(--blue));
+}
+.steps li b{color:var(--text)}
+.steps li code{font-family:var(--mono);font-size:12.5px;color:#a9c4ff;background:rgba(122,168,255,.1);padding:2px 7px;border-radius:6px}
+
+.notes{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:8px;
+}
+.note{
+  border-left:2px solid rgba(244,168,58,.5);
+  padding:4px 0 4px 14px;
+  font-size:13px;color:var(--muted);
+}
+.note b{color:#f0c98c;display:block;margin-bottom:3px;font-size:13px}
+
+/* ---------- 页脚 ---------- */
+footer{
+  border-top:1px solid rgba(255,255,255,.07);
+  padding:42px 0 56px;margin-top:40px;
+  font-size:13px;color:#6c7b99;
+}
+.foot-inner{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center}
+.foot-brand{display:flex;align-items:center;gap:10px;color:#a9b8d6}
+.foot-brand img{width:22px;height:22px;border-radius:6px}
+.foot-tech{display:flex;gap:14px;flex-wrap:wrap;font-size:12px}
+.foot-tech span{padding:4px 10px;border:1px solid var(--line);border-radius:999px}
+
+/* ---------- 动效 ---------- */
+.reveal{animation:rise .55s ease both}
+@keyframes rise{from{opacity:.001;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.reveal{animation:none}}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr;gap:44px;padding:52px 0 60px}
+  .showcase{order:-1}
+  .g4{grid-template-columns:repeat(2,1fr)}
+  .shots-block{grid-template-columns:1fr;gap:28px}
+  .flow{grid-template-columns:1fr}
+  .notes{grid-template-columns:1fr}
+  .nav-links{display:none}
+}
+@media (max-width:640px){
+  .wrap{width:calc(100% - 32px)}
+  .g4,.g3,.g2{grid-template-columns:1fr}
+  section{padding:52px 0}
+  .float-tag{display:none}
+  th:nth-child(2),td:nth-child(2){display:none}
+  td:not(:first-child),th:not(:first-child){width:90px}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== 导航 ===== -->
+<div class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ISPQbcOovoON0Jxe434ckGjJnRd" alt="KeepOn 图标">
+      <span>KeepOn</span>
+    </a>
+    <div class="nav-links">
+      <a href="#needs">四个需求</a>
+      <a href="#ui">界面</a>
+      <a href="#how">原理</a>
+      <a href="#diff">差异</a>
+      <a href="#start">上手</a>
+    </div>
+    <a class="nav-cta" href="#start">下载安装</a>
+  </div>
+</div>
+
+<!-- ===== 英雄区 ===== -->
+<header class="wrap hero" id="top">
+  <div>
+    <div class="eyebrow"><i></i><span>macOS 菜单栏工具 · 本地运行 · 无联网</span></div>
+    <h1>合上盖子，<br><em>任务接着跑</em></h1>
+    <p class="lede">
+      让 Agent 在你离开时继续干活：<b>合盖不失联、指定 App 时保持在线、计时一眼可见</b>。
+      但它不是一键「永不睡眠」的野路子——<b>温度、电量、时长三道闸门</b>随时把机器放回来。
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#start">开始使用</a>
+      <a class="btn btn-ghost" href="#how">看它怎么工作</a>
+    </div>
+    <div class="hero-meta">
+      <span>macOS 14+</span><span>Apple Silicon / Intel</span><span>菜单栏常驻，不占 Dock</span>
+    </div>
+  </div>
+
+  <div class="showcase">
+    <div class="float-tag t1">本次已保持 04:12</div>
+    <img class="shot" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ILOJblMqkoUY4ixDulncViYVnLd" alt="KeepOn 菜单栏面板截图">
+    <div class="float-tag t2">电量 15% · 已接电源</div>
+  </div>
+</header>
+
+<!-- ===== 四个需求 ===== -->
+<section id="needs" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">Why</div>
+    <h2>它只解决四个具体问题</h2>
+    <p>不是「让 Mac 永不睡眠」这种粗暴开关，而是按场景开一扇门。</p>
+  </div>
+  <div class="grid g4">
+    <div class="card reveal">
+      <div class="ico">🖥️</div>
+      <span class="num">01</span>
+      <h3>用 Agent 做任务时</h3>
+      <p>长任务跑到一半，人走开、盖子一合，网络和进程照样在。</p>
+    </div>
+    <div class="card reveal">
+      <div class="ico">📡</div>
+      <span class="num">02</span>
+      <h3>盒盖之后仍在线</h3>
+      <p>合盖不是断网，是系统入睡。拦住睡眠，Wi-Fi 与后台连接就还在。</p>
+    </div>
+    <div class="card reveal">
+      <div class="ico">🎯</div>
+      <span class="num">03</span>
+      <h3>按 App 决定要不要保活</h3>
+      <p>检测到 Agent 会话在跑才自动开始，空闲超过宽限期就自动放开。</p>
+    </div>
+    <div class="card reveal">
+      <div class="ico">⏱️</div>
+      <span class="num">04</span>
+      <h3>已经撑了多久，一眼看到</h3>
+      <p>菜单栏实时走秒，面板里还有「距上次睡眠 / 本次开机 / 是否被打断」。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 界面 ===== -->
+<section id="ui" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">Interface</div>
+    <h2>一个面板，四个分页，没有多余按钮</h2>
+    <p>面板负责「现在什么状态、要不要开」；设置负责「什么条件下必须关」。</p>
+  </div>
+
+  <div class="shots-block">
+    <div class="shot-stack reveal">
+      <ul class="spec">
+        <li><i></i><span><b>计时是主角</b>：34pt 等宽数字，颜色随状态从灰变青蓝，菜单栏同步显示。</span></li>
+        <li><i></i><span><b>三个指标</b>：距上次睡眠、本次开机时长、本次是否被系统打断过。</span></li>
+        <li><i></i><span><b>合盖开关</b>：未授权时带锁、未接电源时置灰，并直接告诉你差哪一步。</span></li>
+        <li><i></i><span><b>错误不藏着</b>：闸门拒绝时会用黄色横幅说明原因，而不是静默失败。</span></li>
+      </ul>
+    </div>
+
+    <div class="reveal">
+      <div class="tabbar" id="tabbar">
+        <button class="on" data-i="0"><span>通用</span></button>
+        <button data-i="1"><span>闸门</span></button>
+        <button data-i="2"><span>授权</span></button>
+        <button data-i="3"><span>关于</span></button>
+      </div>
+      <div class="shot-panel">
+        <img id="settings-shot"
+             src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/OnONbsyG0oXVhlxBSyYcfZzgnnh"
+             alt="KeepOn 设置页截图">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 原理 ===== -->
+<section id="how" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">How it works</div>
+    <h2>三层：断言持锁 → 免密开关 → 实时回读</h2>
+    <p>能少动系统就少动。默认只拦「空闲睡眠」，只有你要合盖才动系统休眠开关。</p>
+  </div>
+
+  <div class="flow">
+    <div class="flow-item reveal">
+      <span class="step">LAYER 01</span>
+      <h3>防空闲睡眠断言</h3>
+      <p>用 <code>IOPMAssertionCreateWithName</code> 持一条 <code>PreventUserIdleSystemSleep</code>，名字叫「KeepOn · Agent 正在执行长任务」。停止时立即释放，不留残余。</p>
+    </div>
+    <div class="flow-item reveal">
+      <span class="step">LAYER 02</span>
+      <h3>合盖才关系统睡眠</h3>
+      <p>合盖保活需要 <code>pmset -a disablesleep 1</code>。这里只申请这一条命令的免密权限，别的命令照旧要密码。</p>
+    </div>
+    <div class="flow-item reveal">
+      <span class="step">LAYER 03</span>
+      <h3>每秒回读真实状态</h3>
+      <p>电量走 IOPS、合盖走 <code>IOPMrootDomain</code>、温度走 <code>ProcessInfo.thermalState</code>。状态不是缓存的，是每秒问系统的。</p>
+    </div>
+  </div>
+
+  <div class="code reveal">
+    <div class="code-head"><span>/private/etc/sudoers.d/keepon-501</span><span>只放行两条命令</span></div>
+    <pre><span class="k">waaary</span> ALL=(root) NOPASSWD: NOSETENV: <span class="s">/usr/bin/pmset -a disablesleep 0</span>, <span class="s">/usr/bin/pmset -a disablesleep 1</span></pre>
+  </div>
+</section>
+
+<!-- ===== 差异 ===== -->
+<section id="diff" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">Difference</div>
+    <h2>和「让 Mac 永不睡眠」的工具差在哪</h2>
+    <p>合盖保活本身不稀奇，稀奇的是它知道什么时候必须停。</p>
+  </div>
+
+  <div class="table-wrap reveal">
+    <table>
+      <thead>
+        <tr><th><span>能力</span></th><th><span>常见合盖保活工具</span></th><th><span>KeepOn</span></th></tr>
+      </thead>
+      <tbody>
+        <tr><td><span>合盖后仍联网、Agent 继续跑</span></td><td>✓</td><td class="yes keep">✓</td></tr>
+        <tr><td><span>温度过高自动放开</span></td><td class="no">—</td><td class="yes keep">✓ 热压力过高即停</td></tr>
+        <tr><td><span>电量过低自动放开</span></td><td class="no">—</td><td class="yes keep">✓ 低于阈值即停</td></tr>
+        <tr><td><span>单次时长上限</span></td><td class="no">—</td><td class="yes keep">✓ 默认 4 小时</td></tr>
+        <tr><td><span>按 Agent 会话自动开/关</span></td><td class="no">—</td><td class="yes keep">✓ 空闲即放开</td></tr>
+        <tr><td><span>卸载时清理提权规则</span></td><td class="no">—</td><td class="yes keep">✓ 设置里一键撤销</td></tr>
+        <tr><td><span>断电自动降级</span></td><td class="no">—</td><td class="yes keep">✓ 拔电源即关合盖模式</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ===== 上手 ===== -->
+<section id="start" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">Get started</div>
+    <h2>三步，两分钟</h2>
+    <p>App 是本地 ad-hoc 签名版本，不联网、不上传任何数据。</p>
+  </div>
+
+  <ol class="steps reveal">
+    <li><b>把 KeepOn 拖进「应用程序」</b>，首次打开右键 → 打开（本地签名会被 Gatekeeper 提一次醒）。</li>
+    <li><b>设置 → 授权 → 去授权</b>，系统弹一次密码框，写入只含两条命令的规则；之后不再打扰。</li>
+    <li><b>点菜单栏闪电开始</b>，或在设置里打开「检测到 Agent 任务时自动开始」，挂上 <code>keepon-hook</code> 后就不用手点。</li>
+  </ol>
+
+  <div class="code reveal">
+    <div class="code-head"><span>自检：确认这台机器上真的可用</span><span>终端</span></div>
+    <pre><span class="k">$</span> /Applications/KeepOn.app/Contents/MacOS/KeepOn <span class="s">--selftest</span>
+✅ 电量读取：16% · 接电源 · 充电中
+✅ 屏幕盖状态可读：打开
+✅ 创建防休眠断言：result=0
+✅ 断言已被系统登记
+✅ 释放断言
+
+<span class="k">$</span> /Applications/KeepOn.app/Contents/MacOS/KeepOn <span class="s">--powertest</span>
+✅ 写入 disablesleep 1 → 现在 = true
+✅ 复位 disablesleep 0 → 现在 = false
+免密通道可用，且已复位</pre>
+  </div>
+
+  <div class="notes">
+    <div class="note"><b>会改系统状态</b><span>合盖模式会临时把 SleepDisabled 置 1，面板和设置里都能看到当前值，随时可复位。</span></div>
+    <div class="note"><b>异常退出有残留</b><span>强制关机或崩溃可能留下开关，App 下次启动会在面板顶部提示。</span></div>
+    <div class="note"><b>只给一台机器用</b><span>没有账号体系、没有云端，也没有自动更新——它就是个本机小工具。</span></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div class="foot-brand">
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ISPQbcOovoON0Jxe434ckGjJnRd" alt="KeepOn">
+      <span>KeepOn · 给长跑的 Agent 任务留一口气</span>
+    </div>
+    <div class="foot-tech">
+      <span>Swift + SwiftUI</span>
+      <span>IOKit</span>
+      <span>LaunchAgent</span>
+      <span>Git 分阶段提交</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+// 设置页截图切换
+(function () {
+  const shots = [
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/OnONbsyG0oXVhlxBSyYcfZzgnnh",
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LxGibIyX4otQRExc6oiclhKbnPe",
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CLhebS2S0ozdylx26obcbfinnDb",
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Moh2bGoJHoR3z4xAzFYcz23vnDe"
+  ];
+  const img = document.getElementById("settings-shot");
+  const bar = document.getElementById("tabbar");
+  if (!img || !bar) return;
+  bar.addEventListener("click", function (e) {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    bar.querySelectorAll("button").forEach(function (b) { b.classList.remove("on"); });
+    btn.classList.add("on");
+    img.src = shots[Number(btn.dataset.i)];
+  });
+})();
+</script>
+</body>
+</html>
