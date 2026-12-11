@@ -156,7 +156,10 @@ struct PanelView: View {
         if !keeper.hasLid { return "这台机器没有屏幕盖" }
         if !keeper.privilegeGranted { return "先去「设置 → 授权」完成一次性授权" }
         if !keeper.battery.isOnAC { return "插上电源后才能开启" }
-        return "接电源 · 电量 ≥ \(Int(settings.minBattery))% · 到时自动放开"
+        if keeper.mode == .lid {
+            return "合盖后\(settings.lockOnLid ? "锁屏并" : "")熄屏 · 任务不停"
+        }
+        return "接电源 · 电量 ≥ \(Int(settings.minBattery))% · \(keeper.limitText)放开"
     }
 
     private var lidBinding: Binding<Bool> {

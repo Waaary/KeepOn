@@ -34,6 +34,13 @@ struct SettingsView: View {
                     .disabled(!settings.autoStart)
             }
 
+            Section("合盖时") {
+                Toggle("合盖后锁定屏幕", isOn: $settings.lockOnLid)
+                Text("合盖保活时先锁屏再熄屏：内容不亮在别人眼前，解锁需要密码。关掉就只熄屏、不锁屏。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Agent 判定") {
                 Stepper(value: $settings.graceMinutes, in: 1...60, step: 1) {
                     HStack {
@@ -56,15 +63,18 @@ struct SettingsView: View {
     private var gates: some View {
         Form {
             Section("时长") {
-                Stepper(value: $settings.maxHours, in: 0.5...12, step: 0.5) {
-                    HStack {
-                        Text("单次最长保活")
-                        Spacer()
-                        Text(String(format: "%.1f 小时", settings.maxHours))
-                            .foregroundStyle(.secondary)
-                    }
+                Picker("单次最长保活", selection: $settings.maxHours) {
+                    Text("不限").tag(0.0)
+                    Text("1 小时").tag(1.0)
+                    Text("2 小时").tag(2.0)
+                    Text("4 小时").tag(4.0)
+                    Text("8 小时").tag(8.0)
+                    Text("12 小时").tag(12.0)
                 }
-                Text("到点无条件放开，避免通宵跑任务把机器架在高温里。")
+                .pickerStyle(.menu)
+                Text(settings.hasTimeLimit
+                     ? "到点无条件放开。温度与电量两道闸门照旧生效。"
+                     : "默认不限制时长，只靠温度和电量两道闸门兜底；想更保守就选一个上限。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -83,6 +93,9 @@ struct SettingsView: View {
 
             Section("默认模式") {
                 Toggle("点开始时默认带合盖保活", isOn: $settings.lidModeDefault)
+                Text("开启后，面板上的主按钮会直接进入合盖保活（需要接电源与授权）。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -180,6 +193,20 @@ struct SettingsView: View {
             Text("合盖保活依赖系统设置，重启或异常退出后可能残留 SleepDisabled = 1。面板和这里都会显示当前状态，随时可以手动复位。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                Button {
+                    NSApp.activate(ignoringOtherApps: true)
+                    OnboardingWindow.show(force: true)
+                } label: {
+                    Text("重新查看引导")
+                }
+                .buttonStyle(GhostButtonStyle(tint: Theme.teal))
+
+                Text("首次启动会自动弹出，五步走完就能用。")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
 
             Spacer()
         }

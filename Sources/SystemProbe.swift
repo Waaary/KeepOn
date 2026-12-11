@@ -98,6 +98,11 @@ enum SystemProbe {
         return (task.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// 立刻熄屏。只关显示，进程和网络都还在跑。
+    static func displaySleep() {
+        _ = run("/usr/bin/pmset", ["displaysleepnow"])
+    }
+
     /// 系统级「关闭睡眠」开关（合盖也不睡）
     static func isSystemSleepDisabled() -> Bool {
         let output = run("/usr/bin/pmset", ["-g"]).output

@@ -7,6 +7,7 @@ import AppKit
 /// 预览时想直接落到哪个设置分页
 enum PreviewState {
     static var tab = 0
+    static var onboardStep = 0
 }
 
 @MainActor

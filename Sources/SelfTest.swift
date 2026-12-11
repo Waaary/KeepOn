@@ -6,6 +6,15 @@ import IOKit.pwr_mgt
 @MainActor
 enum SelfTest {
 
+    /// `KeepOn --locktest`：真的锁一次屏，用来验证合盖锁屏这条路（会需要密码解锁）
+    static func lockTest() -> Never {
+        print("KeepOn 锁屏测试 · \(Date())")
+        print("立即锁屏，解锁需要系统密码。")
+        let ok = ScreenLock.lock()
+        print(ok ? "✅ 已发出锁屏请求" : "❌ 锁屏请求失败")
+        exit(ok ? 0 : 1)
+    }
+
     /// `KeepOn --powertest`：真的写一次系统休眠开关再复位，验证免密通道能打通
     static func powerToggle() -> Never {
         print("KeepOn 免密通道测试 · \(Date())")
@@ -64,6 +73,11 @@ enum SelfTest {
 
         let sleepDisabled = SystemProbe.isSystemSleepDisabled()
         check("系统休眠开关可读", true, sleepDisabled ? "SleepDisabled = 1（被关掉了）" : "SleepDisabled = 0（正常）")
+
+        check("锁屏入口可用", ScreenLock.isAvailable(),
+              ScreenLock.isAvailable() ? "login.framework 的 SACLockScreenImmediate 可调用" : "取不到锁屏符号，合盖只会熄屏")
+        check("熄屏命令可用", FileManager.default.isExecutableFile(atPath: "/usr/bin/pmset"),
+              "/usr/bin/pmset displaysleepnow")
 
         let granted = Privilege.isGranted()
         check("免密授权状态", true, granted ? "已有可用规则" : "还没有（开启合盖保活时会弹一次授权）")

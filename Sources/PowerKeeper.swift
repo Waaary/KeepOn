@@ -45,6 +45,8 @@ final class PowerKeeper: ObservableObject {
     @Published private(set) var wasInterrupted = false
     @Published private(set) var preventers: [String] = []
     @Published private(set) var sessions: [AgentBridge.Session] = []
+    /// 本次合盖后是否已经执行过「息屏 + 锁屏」
+    @Published private(set) var privacyMode = false
 
     @Published var banner: String?
 
@@ -53,6 +55,7 @@ final class PowerKeeper: ObservableObject {
     private var lidEngaged = false
     private var timer: Timer?
     private var tick = 0
+    private var lastLidClosed = false
 
     // MARK: - 生命周期
 
@@ -80,6 +83,8 @@ final class PowerKeeper: ObservableObject {
     private func onTick() {
         now = Date()
         tick += 1
+
+        pollLid()
 
         if tick % 5 == 0 { refreshBattery() }
         if tick % 20 == 0 { refreshThermal() }
@@ -118,6 +123,48 @@ final class PowerKeeper: ObservableObject {
         if let startedAt, let lastSleep, lastSleep > startedAt {
             wasInterrupted = true
         }
+    }
+
+    // MARK: - 合盖
+
+    private func pollLid() {
+        guard hasLid else { return }
+        let closed = SystemProbe.isLidClosed()
+        guard closed != lastLidClosed else {
+            lidClosed = closed
+            return
+        }
+        lastLidClosed = closed
+        lidClosed = closed
+        if closed { handleLidClose() } else { handleLidOpen() }
+    }
+
+    private func handleLidClose() {
+        guard isActive, mode == .lid else { return }
+        enterPrivacyMode()
+    }
+
+    private func handleLidOpen() {
+        guard privacyMode else { return }
+        privacyMode = false
+        banner = "已开盖：屏幕亮起，需要密码解锁后才回到桌面。"
+        refreshAll()
+    }
+
+    /// 合盖后：先锁屏再关屏。锁屏失败也要把屏幕熄掉，别让内容亮在那儿。
+    private func enterPrivacyMode() {
+        var parts: [String] = []
+        if settings.lockOnLid {
+            if ScreenLock.lock() {
+                parts.append("已锁定")
+            } else {
+                parts.append("锁屏没成功（检查「进入屏保后要求密码」）")
+            }
+        }
+        SystemProbe.displaySleep()
+        parts.append("屏幕已关闭")
+        privacyMode = true
+        banner = "合盖保活中：" + parts.joined(separator: "，") + "。"
     }
 
     // MARK: - 睡眠事件
@@ -195,7 +242,10 @@ final class PowerKeeper: ObservableObject {
         isActive = true
         wasInterrupted = false
         banner = nil
+        lastLidClosed = SystemProbe.isLidClosed()
+        lidClosed = lastLidClosed
         refreshSlow()
+        if finalMode == .lid && lastLidClosed { enterPrivacyMode() }
         return true
     }
 
@@ -219,6 +269,7 @@ final class PowerKeeper: ObservableObject {
         isActive = false
         mode = .idle
         startedAt = nil
+        privacyMode = false
         banner = "已关闭：\(reason)"
         refreshAll()
     }
@@ -261,8 +312,8 @@ final class PowerKeeper: ObservableObject {
         guard let startedAt else { return }
         let elapsed = now.timeIntervalSince(startedAt)
 
-        if elapsed >= settings.maxHours * 3600 {
-            stop(reason: "已到 \(Int(settings.maxHours)) 小时上限")
+        if settings.hasTimeLimit && elapsed >= settings.maxHours * 3600 {
+            stop(reason: "已到 \(Self.hoursText(settings.maxHours)) 上限")
             NSSound.beep()
             return
         }
@@ -314,6 +365,15 @@ final class PowerKeeper: ObservableObject {
 
     var uptimeText: String {
         Self.duration(now.timeIntervalSince(bootDate))
+    }
+
+    var limitText: String {
+        settings.hasTimeLimit ? Self.hoursText(settings.maxHours) : "不限"
+    }
+
+    static func hoursText(_ hours: Double) -> String {
+        if hours == hours.rounded() { return "\(Int(hours)) 小时" }
+        return String(format: "%.1f 小时", hours)
     }
 
     static func clock(_ interval: TimeInterval) -> String {

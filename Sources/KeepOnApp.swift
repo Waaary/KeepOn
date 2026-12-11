@@ -14,6 +14,9 @@ struct KeepOnApp: App {
         if CommandLine.arguments.contains("--powertest") {
             SelfTest.powerToggle()
         }
+        if CommandLine.arguments.contains("--locktest") {
+            SelfTest.lockTest()
+        }
     }
 
     var body: some Scene {
@@ -45,6 +48,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PreviewWindow.showPanel(startTimer: true)
             return
         }
+        if args.contains("--preview-onboarding") {
+            NSApp.activate(ignoringOtherApps: true)
+            if let stepArg = args.first(where: { $0.hasPrefix("--onboard-step=") }),
+               let value = Int(stepArg.replacingOccurrences(of: "--onboard-step=", with: "")) {
+                PreviewState.onboardStep = value
+            }
+            OnboardingWindow.show(force: true)
+            return
+        }
         if args.contains("--preview-settings") {
             NSApp.activate(ignoringOtherApps: true)
             if let tabArg = args.first(where: { $0.hasPrefix("--tab=") }),
@@ -55,11 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        if !UserDefaults.standard.bool(forKey: "keepon.didWelcome") {
-            UserDefaults.standard.set(true, forKey: "keepon.didWelcome")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                self.showWelcome()
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            OnboardingWindow.showIfNeeded()
         }
     }
 
@@ -69,19 +78,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
-    }
-
-    private func showWelcome() {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "KeepOn 已经在菜单栏待命"
-        alert.informativeText = """
-        点菜单栏那个闪电图标就能看到计时面板。
-
-        默认只拦「空闲睡眠」，不动系统休眠设置；要用合盖保活，先去「设置 → 授权」完成一次系统授权。
-        """
-        alert.addButton(withTitle: "知道了")
-        alert.alertStyle = .informational
-        alert.runModal()
     }
 }

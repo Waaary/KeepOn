@@ -147,6 +147,12 @@ h1 em{
 .float-tag.t2{bottom:14%;right:-4%}
 
 /* ---------- 通用区块 ---------- */
+  .gal{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:8px}
+  .gal figure{margin:0}
+  .gal img{width:100%;display:block;border-radius:12px;border:1px solid var(--line);background:var(--bg-soft)}
+  .gal figcaption{margin-top:9px;font-size:12.5px;line-height:1.5;color:var(--muted);text-align:center}
+  .gal figcaption b{color:var(--text);font-weight:600;display:block;margin-bottom:2px}
+  @media(max-width:900px){.gal{grid-template-columns:repeat(2,1fr)}}
 section{padding:72px 0;position:relative;z-index:1}
 .sec-head{margin-bottom:38px;max-width:640px}
 .sec-tag{
@@ -325,6 +331,7 @@ footer{
 @media (max-width:640px){
   .wrap{width:calc(100% - 32px)}
   .g4,.g3,.g2{grid-template-columns:1fr}
+
   section{padding:52px 0}
   .float-tag{display:none}
   th:nth-child(2),td:nth-child(2){display:none}
@@ -372,7 +379,7 @@ footer{
 
   <div class="showcase">
     <div class="float-tag t1">本次已保持 04:12</div>
-    <img class="shot" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ILOJblMqkoUY4ixDulncViYVnLd" alt="KeepOn 菜单栏面板截图">
+    <img class="shot" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/U4OHbV71JoE6rexwb8YcpGmBnMh" alt="KeepOn 菜单栏面板截图">
     <div class="float-tag t2">电量 15% · 已接电源</div>
   </div>
 </header>
@@ -439,10 +446,42 @@ footer{
       </div>
       <div class="shot-panel">
         <img id="settings-shot"
-             src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/OnONbsyG0oXVhlxBSyYcfZzgnnh"
+             src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/E0WHbRjKpoBIG8xnjKccirdPnOh"
              alt="KeepOn 设置页截图">
       </div>
     </div>
+  </div>
+</section>
+
+
+<!-- ===== 引导 ===== -->
+<section id="onboard" class="wrap">
+  <div class="sec-head reveal">
+    <div class="sec-tag">First run</div>
+    <h2>第一次打开，五页把话说清楚</h2>
+    <p>不是说明文档，是两个真要你选的开关：默认保活多久、合盖后锁不锁屏。选完直接写进设置。</p>
+  </div>
+  <div class="gal reveal">
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CNKTb8VJko4bnUxACY9cb51vnKb" alt="引导第1页：欢迎">
+      <figcaption><b>01 欢迎</b>一句话说完它能干什么</figcaption>
+    </figure>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/TIuBb0OPzoyV41x8RQ9cDv1on3c" alt="引导第2页：场景">
+      <figcaption><b>02 场景</b>长任务、断网、内容外露</figcaption>
+    </figure>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/RQdZbBUxLoLFrUx2fDBcAG2Xn59" alt="引导第3页：默认时长">
+      <figcaption><b>03 默认时长</b>默认「不限」，也可设上限</figcaption>
+    </figure>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/ZcCgbR8VjoSK5ix48VCcMrdGnWL" alt="引导第4页：合盖锁屏">
+      <figcaption><b>04 合盖锁屏</b>默认开，右侧实时预览</figcaption>
+    </figure>
+    <figure>
+      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/VvDfbRp0ToYAthxc4dLcjyDin5g" alt="引导第5页：授权">
+      <figcaption><b>05 授权</b>看得到状态，也能先跳过</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -495,7 +534,8 @@ footer{
         <tr><td><span>合盖后仍联网、Agent 继续跑</span></td><td>✓</td><td class="yes keep">✓</td></tr>
         <tr><td><span>温度过高自动放开</span></td><td class="no">—</td><td class="yes keep">✓ 热压力过高即停</td></tr>
         <tr><td><span>电量过低自动放开</span></td><td class="no">—</td><td class="yes keep">✓ 低于阈值即停</td></tr>
-        <tr><td><span>单次时长上限</span></td><td class="no">—</td><td class="yes keep">✓ 默认 4 小时</td></tr>
+        <tr><td><span>单次时长上限</span></td><td class="no">—</td><td class="yes keep">✓ 默认不限，可设上限</td></tr>
+        <tr><td><span>合盖后熄屏并锁屏</span></td><td class="no">—</td><td class="yes keep">✓ 默认锁屏，可关</td></tr>
         <tr><td><span>按 Agent 会话自动开/关</span></td><td class="no">—</td><td class="yes keep">✓ 空闲即放开</td></tr>
         <tr><td><span>卸载时清理提权规则</span></td><td class="no">—</td><td class="yes keep">✓ 设置里一键撤销</td></tr>
         <tr><td><span>断电自动降级</span></td><td class="no">—</td><td class="yes keep">✓ 拔电源即关合盖模式</td></tr>
@@ -509,12 +549,12 @@ footer{
   <div class="sec-head reveal">
     <div class="sec-tag">Get started</div>
     <h2>三步，两分钟</h2>
-    <p>App 是本地 ad-hoc 签名版本，不联网、不上传任何数据。</p>
+    <p>App 是本地 ad-hoc 签名版本，不联网、不上传任何数据。第一次打开会先走五页引导。</p>
   </div>
 
   <ol class="steps reveal">
     <li><b>把 KeepOn 拖进「应用程序」</b>，首次打开右键 → 打开（本地签名会被 Gatekeeper 提一次醒）。</li>
-    <li><b>设置 → 授权 → 去授权</b>，系统弹一次密码框，写入只含两条命令的规则；之后不再打扰。</li>
+    <li><b>引导里顺手选两件事</b>：默认保活多久（推荐「不限」）、合盖后要不要锁屏（默认锁）；也能在「设置 → 授权 → 去授权」里，弹一次密码框写入只含两条命令的规则。</li>
     <li><b>点菜单栏闪电开始</b>，或在设置里打开「检测到 Agent 任务时自动开始」，挂上 <code>keepon-hook</code> 后就不用手点。</li>
   </ol>
 
@@ -559,8 +599,8 @@ footer{
 // 设置页截图切换
 (function () {
   const shots = [
-    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/OnONbsyG0oXVhlxBSyYcfZzgnnh",
-    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LxGibIyX4otQRExc6oiclhKbnPe",
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/E0WHbRjKpoBIG8xnjKccirdPnOh",
+    "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LbKlbzmBGocFsIxS6clckS1AnOb",
     "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/CLhebS2S0ozdylx26obcbfinnDb",
     "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Moh2bGoJHoR3z4xAzFYcz23vnDe"
   ];
