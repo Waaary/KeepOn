@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var keeper: PowerKeeper
@@ -7,16 +9,23 @@ struct SettingsView: View {
     @State private var autoLaunch = LoginItem.isEnabled()
     @State private var busy = false
     @State private var tab = PreviewState.tab
+    @State private var showCandidates = PreviewState.showCandidates
+    @State private var candidates: [AppWatcher.Running] = []
 
     var body: some View {
         TabView(selection: $tab) {
             general.tabItem { Label("通用", systemImage: "gearshape") }.tag(0)
             gates.tabItem { Label("闸门", systemImage: "shield.lefthalf.filled") }.tag(1)
-            authorize.tabItem { Label("授权", systemImage: "key") }.tag(2)
-            about.tabItem { Label("关于", systemImage: "info.circle") }.tag(3)
+            apps.tabItem { Label("按 App", systemImage: "app.badge.checkmark") }.tag(2)
+            authorize.tabItem { Label("授权", systemImage: "key") }.tag(3)
+            about.tabItem { Label("关于", systemImage: "info.circle") }.tag(4)
         }
-        .frame(width: 500, height: 420)
+        .frame(width: 520, height: 460)
         .padding(.top, 4)
+        .sheet(isPresented: $showCandidates) {
+            candidateSheet
+                .onAppear { candidates = AppWatcher.runningApps() }
+        }
     }
 
     // MARK: - 通用
@@ -63,18 +72,20 @@ struct SettingsView: View {
     private var gates: some View {
         Form {
             Section("时长") {
-                Picker("单次最长保活", selection: $settings.maxHours) {
-                    Text("不限").tag(0.0)
-                    Text("1 小时").tag(1.0)
-                    Text("2 小时").tag(2.0)
-                    Text("4 小时").tag(4.0)
-                    Text("8 小时").tag(8.0)
-                    Text("12 小时").tag(12.0)
+                Picker("默认本次时长", selection: $settings.defaultSeconds) {
+                    Text("不限").tag(0)
+                    ForEach(Self.durationPresets, id: \.self) { value in
+                        Text(AppSettings.durationText(value)).tag(value)
+                    }
+                    // 面板上临时改过的值不在预设里，也得能显示出来
+                    if settings.defaultSeconds > 0 && !Self.durationPresets.contains(settings.defaultSeconds) {
+                        Text(AppSettings.durationText(settings.defaultSeconds)).tag(settings.defaultSeconds)
+                    }
                 }
                 .pickerStyle(.menu)
                 Text(settings.hasTimeLimit
-                     ? "到点无条件放开。温度与电量两道闸门照旧生效。"
-                     : "默认不限制时长，只靠温度和电量两道闸门兜底；想更保守就选一个上限。")
+                     ? "每次开始保活默认用这个时长，到点无条件放开。面板上可以临时改成时/分/秒，不影响这里的默认值。"
+                     : "默认不限制时长，只靠温度和电量两道闸门兜底；想更保守就选一个上限。面板上随时能临时改。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -99,6 +110,199 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    // MARK: - 按 App
+
+    private var apps: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("规则里的 App 一启动就自动开始保活，全部退出后自动放开。手动开的保活不受它影响。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if settings.watchedApps.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "app.dashed")
+                        .font(.system(size: 22))
+                        .foregroundStyle(.tertiary)
+                    Text("还没有规则")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("点下面的按钮，从正在运行的 App 里挑，或者直接选一个 .app。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.035))
+                )
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(settings.watchedApps) { app in
+                            watchedRow(app)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(settings.watchedApps.count) * 48 + 4, 200))
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    candidates = AppWatcher.runningApps()
+                    showCandidates = true
+                } label: {
+                    Text("从运行中的 App 添加…")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+
+                Button {
+                    chooseAppFile()
+                } label: {
+                    Text("选择应用…")
+                }
+                .buttonStyle(GhostButtonStyle(tint: Theme.teal))
+            }
+
+            Toggle("触发时直接用合盖保活", isOn: $settings.appWatchLid)
+                .font(.system(size: 12))
+            Text("开启后，规则触发时直接进入合盖保活（需要接电源和授权）；关掉就只防空闲睡眠。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func watchedRow(_ app: WatchedApp) -> some View {
+        let running = keeper.triggeredApps.contains(app.name)
+        return HStack(spacing: 10) {
+            if let icon = AppWatcher.icon(for: app.bundleID) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 24, height: 24)
+            } else {
+                Image(systemName: "app")
+                    .font(.system(size: 18))
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(app.name)
+                        .font(.system(size: 12.5, weight: .medium))
+                    if running {
+                        Circle().fill(Theme.teal).frame(width: 5, height: 5)
+                    }
+                }
+                Text(app.bundleID)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 4)
+            Toggle("", isOn: Binding(
+                get: { app.enabled },
+                set: { _ in settings.toggleWatched(bundleID: app.bundleID) }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            Button {
+                settings.removeWatched(bundleID: app.bundleID)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.danger)
+            }
+            .buttonStyle(.plain)
+            .help("删除这条规则")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        )
+    }
+
+    private var candidateSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("正在运行的 App")
+                .font(.system(size: 14, weight: .semibold))
+            if candidates.isEmpty {
+                Text("没读到前台 App。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 18)
+            } else {
+                ScrollView {
+                    VStack(spacing: 5) {
+                        ForEach(candidates) { item in
+                            let added = settings.isWatched(item.bundleID)
+                            Button {
+                                settings.addWatched(bundleID: item.bundleID, name: item.name)
+                                showCandidates = false
+                            } label: {
+                                HStack(spacing: 10) {
+                                    if let icon = item.icon {
+                                        Image(nsImage: icon)
+                                            .resizable()
+                                            .frame(width: 22, height: 22)
+                                    }
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(item.name)
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                        Text(item.bundleID)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    Spacer()
+                                    if added {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Theme.teal)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color.primary.opacity(0.04))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: 260)
+            }
+            HStack {
+                Spacer()
+                Button("取消") { showCandidates = false }
+                    .buttonStyle(GhostButtonStyle())
+            }
+        }
+        .padding(18)
+        .frame(width: 380)
+    }
+
+    private func chooseAppFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "添加"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let info = AppWatcher.info(at: url) else {
+            keeper.banner = "读不到这个 App 的 bundle id，换一个试试。"
+            return
+        }
+        settings.addWatched(bundleID: info.bundleID, name: info.name)
     }
 
     // MARK: - 授权
@@ -216,4 +420,7 @@ struct SettingsView: View {
     static var version: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
     }
+
+    /// 设置里能直接选的时长档位（秒）
+    static let durationPresets: [Int] = [1800, 3600, 7200, 14400, 28800, 43200]
 }

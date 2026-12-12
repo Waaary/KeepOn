@@ -22,6 +22,8 @@ final class PowerKeeper: ObservableObject {
     enum Origin: String {
         case manual
         case auto
+        /// 由「按 App 保活」规则触发
+        case app
     }
 
     // MARK: - 对外状态
@@ -47,6 +49,12 @@ final class PowerKeeper: ObservableObject {
     @Published private(set) var sessions: [AgentBridge.Session] = []
     /// 本次合盖后是否已经执行过「息屏 + 锁屏」
     @Published private(set) var privacyMode = false
+    /// 本次保活选的时长（秒）；0 表示不限
+    @Published private(set) var sessionSeconds = 0
+    /// 本次到点时间；nil 表示不限
+    @Published private(set) var deadline: Date?
+    /// 规则里那些正在运行的 App 名字（按 App 保活用）
+    @Published private(set) var triggeredApps: [String] = []
 
     @Published var banner: String?
 
@@ -67,6 +75,7 @@ final class PowerKeeper: ObservableObject {
         refreshAll()
         startTimer()
         observeSleepEvents()
+        observeAppEvents()
         if systemSleepDisabled && !isActive {
             banner = "系统休眠开关处于关闭状态，如果这不是你手动设置的，可以在设置里恢复。"
         }
@@ -80,6 +89,9 @@ final class PowerKeeper: ObservableObject {
         self.timer = timer
     }
 
+    /// 手动推一拍（自检用：命令行模式下没有 run loop，定时器不会自己走）
+    func pump() { onTick() }
+
     private func onTick() {
         now = Date()
         tick += 1
@@ -92,6 +104,7 @@ final class PowerKeeper: ObservableObject {
         if isActive { enforceGuards() }
 
         if settings.autoStart { evaluateAutoStart() }
+        if tick % 3 == 0 { evaluateAppWatch() }
     }
 
     func refreshAll() {
@@ -189,6 +202,35 @@ final class PowerKeeper: ObservableObject {
         NSSound.beep()
     }
 
+    // MARK: - 按 App 保活
+
+    private func observeAppEvents() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.evaluateAppWatch() }
+            }
+        }
+    }
+
+    /// 规则里启用的 App 有在跑就自动开始；都退出了就放开。
+    func evaluateAppWatch() {
+        let enabled = settings.watchedApps.filter { $0.enabled }
+        let running = enabled.filter { AppWatcher.isRunning($0.bundleID) }
+        let names = running.map(\.name)
+        if names != triggeredApps { triggeredApps = names }
+
+        if isActive {
+            // 只管自己触发的那次；手动开的、Agent 触发的都不动
+            if origin == .app && running.isEmpty {
+                stop(reason: "指定的 App 都已退出")
+            }
+            return
+        }
+        guard !running.isEmpty else { return }
+        start(lid: settings.appWatchLid && privilegeGranted, origin: .app)
+    }
+
     // MARK: - 开关
 
     /// 返回不能开启的原因；空数组表示可以开
@@ -210,8 +252,9 @@ final class PowerKeeper: ObservableObject {
         return reasons
     }
 
+    /// - Parameter seconds: 本次保活时长，0 表示不限。不传就用设置里的默认值。
     @discardableResult
-    func start(lid: Bool, origin: Origin = .manual) -> Bool {
+    func start(lid: Bool, origin: Origin = .manual, seconds: Int? = nil) -> Bool {
         guard !isActive else { return true }
 
         let reasons = blockingReasons(lid: lid)
@@ -236,7 +279,10 @@ final class PowerKeeper: ObservableObject {
             }
         }
 
+        let limit = max(0, seconds ?? settings.defaultSeconds)
         startedAt = Date()
+        sessionSeconds = limit
+        deadline = limit > 0 ? startedAt!.addingTimeInterval(TimeInterval(limit)) : nil
         mode = finalMode
         self.origin = origin
         isActive = true
@@ -269,6 +315,8 @@ final class PowerKeeper: ObservableObject {
         isActive = false
         mode = .idle
         startedAt = nil
+        sessionSeconds = 0
+        deadline = nil
         privacyMode = false
         banner = "已关闭：\(reason)"
         refreshAll()
@@ -312,8 +360,8 @@ final class PowerKeeper: ObservableObject {
         guard let startedAt else { return }
         let elapsed = now.timeIntervalSince(startedAt)
 
-        if settings.hasTimeLimit && elapsed >= settings.maxHours * 3600 {
-            stop(reason: "已到 \(Self.hoursText(settings.maxHours)) 上限")
+        if let deadline, now >= deadline {
+            stop(reason: "本次 \(AppSettings.durationText(sessionSeconds)) 已到点")
             NSSound.beep()
             return
         }
@@ -358,6 +406,17 @@ final class PowerKeeper: ObservableObject {
 
     var elapsedText: String { Self.clock(elapsed) }
 
+    /// 本次还剩多久；不限时返回 nil
+    var remaining: TimeInterval? {
+        guard let deadline else { return nil }
+        return max(0, deadline.timeIntervalSince(now))
+    }
+
+    var remainingText: String? {
+        guard let remaining else { return nil }
+        return Self.clock(remaining)
+    }
+
     var sinceLastSleepText: String {
         guard let lastSleep else { return "暂无记录" }
         return Self.duration(now.timeIntervalSince(lastSleep))
@@ -367,13 +426,9 @@ final class PowerKeeper: ObservableObject {
         Self.duration(now.timeIntervalSince(bootDate))
     }
 
+    /// 本次保活的时长说明
     var limitText: String {
-        settings.hasTimeLimit ? Self.hoursText(settings.maxHours) : "不限"
-    }
-
-    static func hoursText(_ hours: Double) -> String {
-        if hours == hours.rounded() { return "\(Int(hours)) 小时" }
-        return String(format: "%.1f 小时", hours)
+        AppSettings.durationText(sessionSeconds)
     }
 
     static func clock(_ interval: TimeInterval) -> String {

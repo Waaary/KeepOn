@@ -10,8 +10,9 @@ struct OnboardingView: View {
 
     @State private var step = PreviewState.onboardStep
     @State private var authorizing = false
+    @State private var candidates: [AppWatcher.Running] = []
 
-    private let total = 5
+    private let total = 6
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +23,7 @@ struct OnboardingView: View {
                 case 1: scene
                 case 2: duration
                 case 3: lidPrivacy
+                case 4: appWatch
                 default: authorize
                 }
             }
@@ -31,6 +33,7 @@ struct OnboardingView: View {
             bottomBar
         }
         .frame(width: 640, height: 500)
+        .onAppear { candidates = AppWatcher.runningApps() }
         .background(
             LinearGradient(colors: [
                 Color(nsColor: .windowBackgroundColor),
@@ -77,7 +80,7 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 miniTag("合盖保活", "laptopcomputer")
-                miniTag("自动开关", "wand.and.stars")
+                miniTag("按 App 保活", "app.badge.checkmark")
                 miniTag("随时放手", "shield.lefthalf.filled")
             }
             .padding(.top, 6)
@@ -144,12 +147,12 @@ struct OnboardingView: View {
     private var duration: some View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer(minLength: 0)
-            stepHead("先定一个默认时长", "到点自动放开，避免忘记关。之后随时能在「设置 → 闸门」里改。")
+            stepHead("先定一个默认时长", "到点自动放开，避免忘记关。面板上随时能按 时/分/秒 临时改，之后也能在「设置 → 闸门」里改。")
             HStack(spacing: 10) {
-                durationCard(hours: 0, title: "不限", subtitle: "靠温度与电量兜底", recommended: true)
-                durationCard(hours: 2, title: "2 小时", subtitle: "短任务够用")
-                durationCard(hours: 4, title: "4 小时", subtitle: "半天量级")
-                durationCard(hours: 8, title: "8 小时", subtitle: "整夜跑")
+                durationCard(seconds: 0, title: "不限", subtitle: "靠温度与电量兜底", recommended: true)
+                durationCard(seconds: 7200, title: "2 小时", subtitle: "短任务够用")
+                durationCard(seconds: 14400, title: "4 小时", subtitle: "半天量级")
+                durationCard(seconds: 28800, title: "8 小时", subtitle: "整夜跑")
             }
             HStack(spacing: 8) {
                 Image(systemName: "thermometer.medium")
@@ -165,10 +168,10 @@ struct OnboardingView: View {
         .padding(.top, 12)
     }
 
-    private func durationCard(hours: Double, title: String, subtitle: String, recommended: Bool = false) -> some View {
-        let selected = abs(settings.maxHours - hours) < 0.001
+    private func durationCard(seconds: Int, title: String, subtitle: String, recommended: Bool = false) -> some View {
+        let selected = settings.defaultSeconds == seconds
         return Button {
-            settings.maxHours = hours
+            settings.defaultSeconds = seconds
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
@@ -275,7 +278,92 @@ struct OnboardingView: View {
         .padding(.top, 12)
     }
 
-    // MARK: - 第 5 步 授权
+    // MARK: - 第 5 步 按 App
+
+    private var appWatch: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer(minLength: 0)
+            stepHead("按 App 自动保活", "有些 App 一开就得守着——渲染、下载、训练。选中的 App 一启动就自动开始保活，全部退出后自动放开。")
+
+            if candidates.isEmpty {
+                Text("现在没有读到前台 App。之后可以在「设置 → 按 App」里添加。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 18)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(Array(chunks(of: Array(candidates.prefix(6)), size: 3).enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: 8) {
+                            ForEach(row) { item in
+                                candidateChip(item)
+                            }
+                            if row.count < 3 {
+                                ForEach(0..<(3 - row.count), id: \.self) { _ in
+                                    // 占位用：Color.clear 会在垂直方向撑开，必须钉死高度
+                                    Color.clear
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text("点一下选中，再点一下取消；没看到想要的，之后在「设置 → 按 App」里添加或删除。")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+
+            Spacer()
+        }
+        .padding(.top, 12)
+    }
+
+    private func chunks(of items: [AppWatcher.Running], size: Int) -> [[AppWatcher.Running]] {
+        stride(from: 0, to: items.count, by: size).map {
+            Array(items[$0..<min($0 + size, items.count)])
+        }
+    }
+
+    private func candidateChip(_ item: AppWatcher.Running) -> some View {
+        let selected = settings.isWatched(item.bundleID)
+        return Button {
+            if selected {
+                settings.removeWatched(bundleID: item.bundleID)
+            } else {
+                settings.addWatched(bundleID: item.bundleID, name: item.name)
+            }
+        } label: {
+            HStack(spacing: 7) {
+                if let icon = item.icon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(width: 20, height: 20)
+                }
+                Text(item.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(selected ? Theme.teal : Color.secondary.opacity(0.5))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Theme.teal.opacity(0.10) : Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Theme.teal.opacity(0.55) : Color.primary.opacity(0.07),
+                                  lineWidth: selected ? 1.3 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 第 6 步 授权
 
     private var authorize: some View {
         VStack(alignment: .leading, spacing: 16) {

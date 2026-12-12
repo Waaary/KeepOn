@@ -15,20 +15,70 @@ enum Theme {
     static let panelWidth: CGFloat = 328
 }
 
-/// 左上角的圆角渐变标
+/// 左上角的图标：合上盖子的笔记本，指示灯亮着，两侧还在发信号。
+/// 和 App 图标同一套画法，矢量绘制，任何尺寸都清楚。
 struct BrandMark: View {
     var size: CGFloat = 30
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(Theme.gradient)
-            Image(systemName: "bolt.fill")
-                .font(.system(size: size * 0.46, weight: .bold))
-                .foregroundStyle(.white)
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(Color(red: 0.14, green: 0.14, blue: 0.15))
+
+            VStack(spacing: size * 0.022) {
+                RoundedRectangle(cornerRadius: size * 0.045, style: .continuous)
+                    .fill(Color.white)
+                    .frame(width: size * 0.40, height: size * 0.22)
+                RoundedRectangle(cornerRadius: size * 0.02, style: .continuous)
+                    .fill(Color.white.opacity(0.82))
+                    .frame(width: size * 0.48, height: size * 0.045)
+            }
+            .offset(y: -size * 0.02)
+
+            Circle()
+                .fill(Theme.teal)
+                .frame(width: size * 0.05, height: size * 0.05)
+                .offset(y: size * 0.101)
+
+            WaveArcs()
+                .stroke(Theme.teal, style: StrokeStyle(lineWidth: max(1, size * 0.04), lineCap: .round))
+                .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
-        .shadow(color: Theme.blue.opacity(0.28), radius: 6, y: 2)
+    }
+}
+
+/// 两侧各两道弧形波纹。
+/// 不用 addArc（顺/逆时针的语义在不同坐标系里容易画成整圈），直接按角度取点。
+private struct WaveArcs: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let unit = min(rect.width, rect.height)
+        let halfSpan = 26.0
+
+        for factor in [0.36, 0.44] {
+            let radius = unit * factor
+            for mid in [0.0, 180.0] {
+                var angle = mid - halfSpan
+                var started = false
+                while angle <= mid + halfSpan {
+                    let rad = angle * .pi / 180
+                    let point = CGPoint(
+                        x: center.x + radius * cos(rad),
+                        y: center.y + radius * sin(rad)
+                    )
+                    if started {
+                        path.addLine(to: point)
+                    } else {
+                        path.move(to: point)
+                        started = true
+                    }
+                    angle += 2
+                }
+            }
+        }
+        return path
     }
 }
 

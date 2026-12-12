@@ -1,12 +1,22 @@
 import Foundation
 import Combine
 
+/// 规则里盯着的某个 App：它一启动就自动保活，退出就放开。
+struct WatchedApp: Codable, Identifiable, Equatable {
+    var bundleID: String
+    var name: String
+    var enabled: Bool = true
+
+    var id: String { bundleID }
+}
+
 /// 用户偏好。全部落在 UserDefaults，键名集中在这里，避免散落。
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
     private enum Key {
-        static let maxHours = "maxHours"
+        static let defaultSeconds = "defaultSeconds"
+        static let legacyMaxHours = "maxHours"
         static let minBattery = "minBattery"
         static let requireAC = "requireAC"
         static let autoStart = "autoStart"
@@ -14,11 +24,14 @@ final class AppSettings: ObservableObject {
         static let graceMinutes = "graceMinutes"
         static let lidModeDefault = "lidModeDefault"
         static let lockOnLid = "lockOnLid"
+        static let watchedApps = "watchedApps"
+        static let appWatchLid = "appWatchLid"
         static let schema = "keepon.schema"
     }
 
-    /// 0 表示不限制时长
-    @Published var maxHours: Double { didSet { save(maxHours, Key.maxHours) } }
+    /// 默认的本次保活时长（秒）。0 表示不限制。
+    /// 面板上可以针对单次运行临时改，不写回这里。
+    @Published var defaultSeconds: Int { didSet { save(defaultSeconds, Key.defaultSeconds) } }
     @Published var minBattery: Double { didSet { save(minBattery, Key.minBattery) } }
     @Published var requireAC: Bool { didSet { save(requireAC, Key.requireAC) } }
     @Published var autoStart: Bool { didSet { save(autoStart, Key.autoStart) } }
@@ -27,23 +40,28 @@ final class AppSettings: ObservableObject {
     @Published var lidModeDefault: Bool { didSet { save(lidModeDefault, Key.lidModeDefault) } }
     /// 合盖后是否锁定屏幕（默认锁）
     @Published var lockOnLid: Bool { didSet { save(lockOnLid, Key.lockOnLid) } }
+    /// 按 App 触发时是否直接进合盖保活
+    @Published var appWatchLid: Bool { didSet { save(appWatchLid, Key.appWatchLid) } }
+    /// 盯哪些 App
+    @Published var watchedApps: [WatchedApp] { didSet { saveWatched() } }
 
-    var hasTimeLimit: Bool { maxHours > 0 }
+    var hasTimeLimit: Bool { defaultSeconds > 0 }
 
     private let defaults = UserDefaults.standard
 
     private init() {
         defaults.register(defaults: [
-            Key.maxHours: 0.0,
+            Key.defaultSeconds: 0,
             Key.minBattery: 20.0,
             Key.requireAC: true,
             Key.autoStart: false,
             Key.autoLid: false,
             Key.graceMinutes: 10.0,
             Key.lidModeDefault: false,
-            Key.lockOnLid: true
+            Key.lockOnLid: true,
+            Key.appWatchLid: false
         ])
-        maxHours = defaults.double(forKey: Key.maxHours)
+        defaultSeconds = defaults.integer(forKey: Key.defaultSeconds)
         minBattery = defaults.double(forKey: Key.minBattery)
         requireAC = defaults.bool(forKey: Key.requireAC)
         autoStart = defaults.bool(forKey: Key.autoStart)
@@ -51,20 +69,81 @@ final class AppSettings: ObservableObject {
         graceMinutes = defaults.double(forKey: Key.graceMinutes)
         lidModeDefault = defaults.bool(forKey: Key.lidModeDefault)
         lockOnLid = defaults.bool(forKey: Key.lockOnLid)
+        appWatchLid = defaults.bool(forKey: Key.appWatchLid)
+        watchedApps = Self.loadWatched(defaults)
 
         migrateIfNeeded()
     }
 
-    /// v1 默认 4 小时；v2 起默认不限制。老用户如果还是那个默认值，就跟着改成不限制。
+    /// v1 默认 4 小时；v2 起默认不限制；v3 改用秒，并且支持按 App 触发。
     private func migrateIfNeeded() {
-        guard defaults.integer(forKey: Key.schema) < 2 else { return }
-        if abs(maxHours - 4.0) < 0.001 {
-            maxHours = 0
+        let version = defaults.integer(forKey: Key.schema)
+        guard version < 3 else { return }
+
+        if version < 2, abs(defaults.double(forKey: Key.legacyMaxHours) - 4.0) < 0.001 {
+            defaultSeconds = 0
+        } else if version < 3, defaults.object(forKey: Key.legacyMaxHours) != nil {
+            // 老配置里的「小时」换算成秒；面板默认值仍是「不限」
+            let hours = defaults.double(forKey: Key.legacyMaxHours)
+            defaultSeconds = hours > 0 ? Int((hours * 3600).rounded()) : 0
         }
-        defaults.set(2, forKey: Key.schema)
+        defaults.removeObject(forKey: Key.legacyMaxHours)
+        defaults.set(3, forKey: Key.schema)
     }
 
     private func save(_ value: Any, _ key: String) {
         defaults.set(value, forKey: key)
+    }
+
+    private func saveWatched() {
+        guard let data = try? JSONEncoder().encode(watchedApps) else { return }
+        defaults.set(data, forKey: Key.watchedApps)
+    }
+
+    private static func loadWatched(_ defaults: UserDefaults) -> [WatchedApp] {
+        guard let data = defaults.data(forKey: Key.watchedApps),
+              let list = try? JSONDecoder().decode([WatchedApp].self, from: data)
+        else { return [] }
+        return list
+    }
+
+    // MARK: - 规则增删
+
+    func isWatched(_ bundleID: String) -> Bool {
+        watchedApps.contains { $0.bundleID == bundleID }
+    }
+
+    /// 加进规则；已经在里面就只更新名字，不重复加
+    func addWatched(bundleID: String, name: String) {
+        if let index = watchedApps.firstIndex(where: { $0.bundleID == bundleID }) {
+            watchedApps[index].name = name
+            watchedApps[index].enabled = true
+        } else {
+            watchedApps.append(WatchedApp(bundleID: bundleID, name: name, enabled: true))
+        }
+    }
+
+    func removeWatched(bundleID: String) {
+        watchedApps.removeAll { $0.bundleID == bundleID }
+    }
+
+    func toggleWatched(bundleID: String) {
+        guard let index = watchedApps.firstIndex(where: { $0.bundleID == bundleID }) else { return }
+        watchedApps[index].enabled.toggle()
+    }
+
+    // MARK: - 文案
+
+    /// 0 表示不限
+    static func durationText(_ seconds: Int) -> String {
+        guard seconds > 0 else { return "不限" }
+        let h = seconds / 3600
+        let m = (seconds % 3600) / 60
+        let s = seconds % 60
+        var parts: [String] = []
+        if h > 0 { parts.append("\(h) 小时") }
+        if m > 0 { parts.append("\(m) 分") }
+        if s > 0 { parts.append("\(s) 秒") }
+        return parts.joined(separator: " ")
     }
 }

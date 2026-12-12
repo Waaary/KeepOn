@@ -8,6 +8,7 @@ import AppKit
 enum PreviewState {
     static var tab = 0
     static var onboardStep = 0
+    static var showCandidates = false
 }
 
 @MainActor

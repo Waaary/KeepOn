@@ -12,23 +12,39 @@
 | --- | --- |
 | 用 Agent 做任务时别断 | `IOPMAssertionCreateWithName` 持 `PreventUserIdleSystemSleep`，名字是 `KeepOn - Agent task running`（ASCII，中文名在 `pmset` 里会显示成空） |
 | 合盖后仍联网 | 合盖模式写 `pmset -a disablesleep 1`（合盖也不睡）；关掉即复位 |
-| 只在用某个 App 时保活 | `keepon-hook` 写会话心跳，App 读心跳判断 Agent 是否在干活，空闲超宽限期自动放开 |
+| 只在用某个 App 时保活 | 「按 App」规则：盯住的 App 一启动就自动保活，全部退出自动放开；另有 `keepon-hook` 心跳判断 Agent 是否在干活 |
 | 提示已保持多久 | 菜单栏秒表 + 面板大字计时 + 距上次睡眠 / 本次开机 / 是否被打断 |
 | 合盖后内容别晾着 | 合盖即熄屏，默认同时锁屏（可在设置/引导里关，只熄屏不锁屏） |
 
 ## 三道闸门（和「永不睡眠」类工具的核心差别）
 
-- **时长**：**默认不限**（引导里可以选 1/2/4/8/12 小时），选了上限就到点放开。
+- **时长**：**默认不限**。面板上按 时/分/秒 选本次时长（或点常用档位），设置里改的是默认值；选了上限就到点放开并响一声。
 - **电量**：低于阈值（默认 20%）且没接电源就停；合盖模式必须接电源，拔电立刻降级。
 - **温度**：`ProcessInfo.thermalState` 到 `serious` / `critical` 立即停，并响一声。
 
 闸门拒绝时面板顶部会用黄色横幅写清原因，不静默失败。
 
+## 本次时长（时 / 分 / 秒）
+
+面板上的「本次时长」卡片：三个拨盘分别是时、分、秒，上面一排是常用档位（不限 / 30 分 / 1 小时 / 2 小时 / 4 小时）。
+
+- 开始后卡片变灰，显示剩余倒计时，到点无条件放开并响一声。
+- 面板上的选择只影响这一次，不写回设置；「设置 → 闸门 → 默认本次时长」管的是下次开始的默认值。
+- 面板上临时改出来的值不在预设档位里时，设置页的选择器会把它单独列出来，不会显示成空白。
+
+## 按 App 保活
+
+「设置 → 按 App」里维护规则：可以「从运行中的 App 添加」，也可以「选择应用…」直接挑一个 `.app`。规则按 bundle id 记，App 改名不丢。
+
+- 规则里的 App 启动（`NSWorkspace.didLaunchApplication` + 每 3 秒轮询兜底）就自动开始保活，全部退出就自动放开。
+- 只管自己触发的那一次：手动开的、Agent 触发的不受规则影响。
+- 「触发时直接用合盖保活」打开后，规则触发直接进合盖模式（需要接电源和授权）。
+
 ## 首次启动的引导
 
-第一次打开会走五页引导：欢迎 → 场景 → **选默认时长（默认「不限」）** → **合盖后是否锁屏（默认锁）** → 授权。之后可以在「设置 → 关于 → 重新查看引导」再看一遍。
+第一次打开会走六页引导：欢迎 → 场景 → **选默认时长（默认「不限」）** → **合盖后是否锁屏（默认锁）** → **盯哪些 App** → 授权。之后可以在「设置 → 关于 → 重新查看引导」再看一遍。
 
-- 时长、锁屏两个选择直接写进设置，不是纯展示页。
+- 时长、锁屏、按 App 三个选择直接写进设置，不是纯展示页。
 - 最后一步的「去授权」会真的弹系统密码框；也可以先跳过。
 - 关掉窗口也算看过，不会每次启动都弹。
 
@@ -63,6 +79,8 @@ Sources/
   SystemProbe.swift    电量、合盖、热压力、睡眠开关、断言列表（IOKit）
   Privilege.swift      sudoers 白名单的检查/安装/撤销
   AgentBridge.swift    读 keepon-hook 写的会话心跳
+  AppWatcher.swift     按 App 保活：列出前台 App、判断某个 bundle id 是否在跑、读 .app 信息
+  ScreenLock.swift     login.framework 锁屏 + 屏保兜底
   AppSettings.swift    偏好（UserDefaults）
   LoginItem.swift      LaunchAgent 开机自启
   SelfTest.swift       --selftest / --powertest
@@ -94,6 +112,8 @@ open dist/KeepOn.app           # 菜单栏出现闪电图标
 ./dist/KeepOn.app/Contents/MacOS/KeepOn --powertest   # 真写一次 disablesleep 再复位
 ./dist/KeepOn.app/Contents/MacOS/KeepOn --locktest    # 真锁一次屏（需要密码解锁）
 ```
+
+预览与截图（开发用）：`--preview [--idle] [--demo]`、`--preview-settings --tab=0..4 [--candidates]`、`--preview-onboarding --onboard-step=0..5`。`--demo` 只为截图临时塞一条规则和 1 小时 2 分 5 秒的默认时长，截完记得清掉。
 
 本机实测结果：
 
@@ -140,6 +160,8 @@ open dist/KeepOn.app           # 菜单栏出现闪电图标
 按功能分批提交，用 `git log --oneline` 能看到完整演进：
 
 ```
+feat: 合盖后熄屏+锁屏、默认不限时长、五页首次引导
+feat: 本次时长精确到秒、按 App 保活、六页引导、新图标与官网改版
 chore: 初始化 KeepOn 工程与打包脚本
 feat(core): 保活状态机、三重闸门与免密授权
 feat(ui): 菜单栏计时面板与设置页

@@ -109,6 +109,60 @@ enum SelfTest {
         let keeperGate = PowerKeeper.shared.blockingReasons(lid: true)
         print("   合盖闸门当前结论：\(keeperGate.isEmpty ? "可以开启" : keeperGate.joined(separator: "；"))")
 
+        // 时长文案：时/分/秒都要能说清楚
+        let textOK = AppSettings.durationText(0) == "不限"
+            && AppSettings.durationText(3725) == "1 小时 2 分 5 秒"
+            && AppSettings.durationText(45) == "45 秒"
+        check("时长文案", textOK, "0 → \(AppSettings.durationText(0)) · 3725 → \(AppSettings.durationText(3725)) · 45 → \(AppSettings.durationText(45))")
+
+        // 按 App：能读到前台 App，且运行判定与列表一致
+        let running = AppWatcher.runningApps()
+        check("按 App 探测", !running.isEmpty,
+              running.isEmpty ? "没读到前台 App" : "读到 \(running.count) 个，例如 \(running.prefix(3).map(\.name).joined(separator: "、"))")
+        if let sample = running.first {
+            let consistent = AppWatcher.isRunning(sample.bundleID)
+            check("运行判定一致", consistent, "\(sample.name) · \(sample.bundleID)")
+        }
+
+        // 本次时长：设 3 秒，到点必须自己放开
+        // 先把「按 App」「按 Agent」两条自动触发临时关掉，免得自检期间被它们接管
+        let settings = AppSettings.shared
+        let backupApps = settings.watchedApps
+        let backupAutoStart = settings.autoStart
+        settings.watchedApps = []
+        settings.autoStart = false
+
+        let keeper = PowerKeeper.shared
+        let started = keeper.start(lid: false, seconds: 3)
+        let hasDeadline = keeper.deadline != nil && keeper.sessionSeconds == 3
+        // 命令行模式没有 run loop，这里手动推拍，模拟每秒一次的心跳
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.5)
+            keeper.pump()
+        }
+        let autoStopped = started && !keeper.isActive
+        check("本次时长到点放开", started && hasDeadline && autoStopped,
+              autoStopped ? "3 秒到点自动结束（\(keeper.banner ?? "")）" : "没按预期结束，isActive=\(keeper.isActive)")
+
+        // 按 App 规则：拿一个正在跑的 App 当规则，验证「启动即保活、规则撤掉即放开」
+        if let sample = running.first {
+            settings.addWatched(bundleID: sample.bundleID, name: sample.name)
+            keeper.evaluateAppWatch()
+            let autoStarted = keeper.isActive && keeper.origin == .app
+            let named = keeper.triggeredApps.contains(sample.name)
+            settings.watchedApps = []
+            keeper.evaluateAppWatch()
+            let released = !keeper.isActive
+            check("按 App 触发与放开", autoStarted && named && released,
+                  autoStarted && released
+                  ? "\(sample.name) 在跑即自动开始，规则撤掉后自动放开"
+                  : "自动开始=\(autoStarted) 命中=\(named) 放开=\(released)")
+            if keeper.isActive { keeper.stop(reason: "自检收尾") }
+        }
+
+        settings.watchedApps = backupApps
+        settings.autoStart = backupAutoStart
+
         print(String(repeating: "-", count: 46))
         print(failures == 0 ? "全部通过" : "有 \(failures) 项未通过")
         exit(failures == 0 ? 0 : 1)

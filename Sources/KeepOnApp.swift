@@ -43,9 +43,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = PowerKeeper.shared
 
         let args = CommandLine.arguments
+        if args.contains("--demo") {
+            // 只为截图：临时塞一条规则和 1 小时 2 分 5 秒的默认时长，截完由外部清掉
+            let settings = AppSettings.shared
+            settings.defaultSeconds = 3725
+            if let app = AppWatcher.runningApps().first {
+                settings.addWatched(bundleID: app.bundleID, name: app.name)
+            }
+        }
         if args.contains("--preview") {
             NSApp.activate(ignoringOtherApps: true)
-            PreviewWindow.showPanel(startTimer: true)
+            PreviewWindow.showPanel(startTimer: !args.contains("--idle"))
             return
         }
         if args.contains("--preview-onboarding") {
@@ -63,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                let value = Int(tabArg.replacingOccurrences(of: "--tab=", with: "")) {
                 PreviewState.tab = value
             }
+            PreviewState.showCandidates = args.contains("--candidates")
             PreviewWindow.showSettings()
             return
         }
