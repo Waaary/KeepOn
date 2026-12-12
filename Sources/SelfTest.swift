@@ -129,8 +129,12 @@ enum SelfTest {
         let settings = AppSettings.shared
         let backupApps = settings.watchedApps
         let backupAutoStart = settings.autoStart
+        let backupDownload = settings.downloadWatch
+        let backupDisplay = settings.preventDisplaySleep
         settings.watchedApps = []
         settings.autoStart = false
+        settings.downloadWatch = false
+        settings.preventDisplaySleep = false
 
         let keeper = PowerKeeper.shared
         let started = keeper.start(lid: false, seconds: 3)
@@ -160,8 +164,22 @@ enum SelfTest {
             if keeper.isActive { keeper.stop(reason: "自检收尾") }
         }
 
+        // 网卡计数：下载探测靠它，两个采样点之间必须能读出字节
+        let netA = SystemProbe.networkBytes()
+        Thread.sleep(forTimeInterval: 1.0)
+        let netB = SystemProbe.networkBytes()
+        if let a = netA, let b = netB {
+            let grew = b.inbound + b.outbound >= a.inbound + a.outbound
+            check("网络吞吐采样", grew,
+                  "1 秒内收 \(b.inbound - a.inbound > 0 ? String(b.inbound - a.inbound) : "0") 字节 · 累加不回退")
+        } else {
+            check("网络吞吐采样", false, "读不到网卡计数")
+        }
+
         settings.watchedApps = backupApps
         settings.autoStart = backupAutoStart
+        settings.downloadWatch = backupDownload
+        settings.preventDisplaySleep = backupDisplay
 
         print(String(repeating: "-", count: 46))
         print(failures == 0 ? "全部通过" : "有 \(failures) 项未通过")

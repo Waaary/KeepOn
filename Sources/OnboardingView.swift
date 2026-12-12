@@ -1,7 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// 首次启动的多级引导。五步，最后一步收授权。
+/// 首次启动的多级引导。
+/// 一条原则：一页只讲一件事，一个图 + 一句标题 + 一句说明，长的解释都砍掉。
 struct OnboardingView: View {
     @EnvironmentObject private var keeper: PowerKeeper
     @EnvironmentObject private var settings: AppSettings
@@ -20,276 +21,238 @@ struct OnboardingView: View {
             ZStack {
                 switch step {
                 case 0: welcome
-                case 1: scene
+                case 1: flow
                 case 2: duration
                 case 3: lidPrivacy
                 case 4: appWatch
                 default: authorize
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, 40)
-            .padding(.top, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(.horizontal, 44)
             bottomBar
         }
         .frame(width: 640, height: 500)
         .onAppear { candidates = AppWatcher.runningApps() }
-        .background(
-            LinearGradient(colors: [
-                Color(nsColor: .windowBackgroundColor),
-                Color(nsColor: .windowBackgroundColor).opacity(0.94)
-            ], startPoint: .top, endPoint: .bottom)
-        )
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     // MARK: - 顶栏
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            BrandMark(size: 22)
-            Text("KeepOn 引导")
-                .font(.system(size: 12, weight: .medium))
+            BrandMark(size: 20)
+            Text("KeepOn")
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer()
-            Text("\(step + 1) / \(total)")
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.tertiary)
             Button("跳过") { onFinish() }
                 .buttonStyle(.plain)
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 8)
+                .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 18)
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
     }
 
-    // MARK: - 第 1 步 欢迎
+    // MARK: - 第 1 页：它是什么
 
     private var welcome: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            BrandMark(size: 76)
-                .padding(.bottom, 4)
-            Text("合上盖子，任务接着跑")
-                .font(.system(size: 26, weight: .bold))
-            Text("给长跑的 Agent 任务留一口气。\n它不做「永不睡眠」那种粗暴开关，只在你要的那段时间里开一扇门。")
-                .font(.system(size: 13.5))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                miniTag("合盖保活", "laptopcomputer")
-                miniTag("按 App 保活", "app.badge.checkmark")
-                miniTag("随时放手", "shield.lefthalf.filled")
-            }
-            .padding(.top, 6)
-            Spacer()
-        }
-    }
-
-    private func miniTag(_ text: String, _ symbol: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 10))
-            Text(text).font(.system(size: 11.5, weight: .medium))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(Color.primary.opacity(0.06)))
-        .foregroundStyle(.secondary)
-    }
-
-    // MARK: - 第 2 步 场景
-
-    private var scene: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer(minLength: 0)
-            stepHead("它替你解决三件小事", "都是「人不在电脑前，但任务不能停」的场景。")
-            HStack(spacing: 12) {
-                infoCard("clock.badge.checkmark", "长任务跑到一半",
-                         "数据清洗、批量生成、跑测试，人先去吃饭，回来后发现机器睡了、任务断了。")
-                infoCard("lock.shield", "合盖就该断网吗",
-                         "合盖不是断网，是系统入睡。拦住睡眠，Wi-Fi 和后台进程都还在。")
-                infoCard("eye.slash", "内容不该亮着",
-                         "合盖后屏幕还亮着，别人一眼能看到你在跑什么——这一点也一起解决。")
-            }
-            Spacer()
-        }
-        .padding(.top, 12)
-    }
-
-    private func infoCard(_ symbol: String, _ title: String, _ body: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 18))
-                .foregroundStyle(Theme.teal)
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-            Text(body)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-        )
-    }
-
-    // MARK: - 第 3 步 时长
-
-    private var duration: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer(minLength: 0)
-            stepHead("先定一个默认时长", "到点自动放开，避免忘记关。面板上随时能按 时/分/秒 临时改，之后也能在「设置 → 闸门」里改。")
-            HStack(spacing: 10) {
-                durationCard(seconds: 0, title: "不限", subtitle: "靠温度与电量兜底", recommended: true)
-                durationCard(seconds: 7200, title: "2 小时", subtitle: "短任务够用")
-                durationCard(seconds: 14400, title: "4 小时", subtitle: "半天量级")
-                durationCard(seconds: 28800, title: "8 小时", subtitle: "整夜跑")
-            }
-            HStack(spacing: 8) {
-                Image(systemName: "thermometer.medium")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.warn)
-                Text("不管选哪个，机身过热或电量过低都会立刻放开——那两道闸门不给你关。")
-                    .font(.system(size: 11.5))
+        VStack(spacing: 22) {
+            BrandMark(size: 104)
+            VStack(spacing: 8) {
+                Text("合上盖子，任务接着跑")
+                    .font(.system(size: 25, weight: .bold))
+                Text("Agent 不因为合盖掉线")
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
-            .padding(.top, 2)
-            Spacer()
         }
-        .padding(.top, 12)
     }
 
-    private func durationCard(seconds: Int, title: String, subtitle: String, recommended: Bool = false) -> some View {
+    // MARK: - 第 2 页：怎么用
+
+    private var flow: some View {
+        VStack(spacing: 26) {
+            VStack(spacing: 7) {
+                Text("三步就走")
+                    .font(.system(size: 25, weight: .bold))
+                Text("点档位 · 合盖 · 走人")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                glyph("timer", "选时长")
+                arrow
+                glyph("laptopcomputer", "合上盖")
+                arrow
+                glyph("bolt.fill", "任务继续")
+            }
+        }
+    }
+
+    private var arrow: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.quaternary)
+    }
+
+    private func glyph(_ symbol: String, _ label: String, active: Bool = true) -> some View {
+        VStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(active ? Theme.teal.opacity(0.10) : Color.primary.opacity(0.04))
+                Image(systemName: symbol)
+                    .font(.system(size: 30, weight: .regular))
+                    .foregroundStyle(active ? Theme.teal : Color.secondary)
+            }
+            .frame(width: 92, height: 92)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(active ? Theme.teal.opacity(0.28) : Color.primary.opacity(0.06), lineWidth: 1)
+            )
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(active ? Color.primary : Color.secondary)
+        }
+    }
+
+    // MARK: - 第 3 页：默认时长
+
+    private var duration: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 7) {
+                Text("默认保多久？")
+                    .font(.system(size: 25, weight: .bold))
+                Text("选一个，之后随时能改")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                durationCard(0, "∞", "不限")
+                durationCard(7200, "2h", "两小时")
+                durationCard(14400, "4h", "四小时")
+                durationCard(28800, "8h", "跑一夜")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 10))
+                Text("过热或电量过低，照样立刻放开")
+                    .font(.system(size: 11))
+            }
+            .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func durationCard(_ seconds: Int, _ big: String, _ caption: String) -> some View {
         let selected = settings.defaultSeconds == seconds
         return Button {
             settings.defaultSeconds = seconds
         } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(title).font(.system(size: 15, weight: .semibold))
-                    if recommended {
-                        Text("推荐")
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.teal.opacity(0.18)))
-                            .foregroundStyle(Theme.teal)
-                    }
-                }
-                Text(subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 5) {
+                Text(big)
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                Text(caption)
+                    .font(.system(size: 11))
+                    .foregroundStyle(selected ? Theme.teal.opacity(0.9) : Color.secondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
+            .frame(width: 104, height: 78)
             .background(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(selected ? Theme.teal.opacity(0.10) : Color.primary.opacity(0.04))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(selected ? Theme.teal.opacity(0.12) : Color.primary.opacity(0.04))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(selected ? Theme.teal.opacity(0.6) : Color.primary.opacity(0.08),
-                                  lineWidth: selected ? 1.4 : 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(selected ? Theme.teal.opacity(0.7) : Color.primary.opacity(0.07),
+                                  lineWidth: selected ? 1.6 : 1)
+            )
+            .foregroundStyle(selected ? Theme.teal : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 第 4 页：合盖后锁不锁
+
+    private var lidPrivacy: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 7) {
+                Text("合盖后要锁屏吗")
+                    .font(.system(size: 25, weight: .bold))
+                Text("默认锁上，开盖要密码")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 14) {
+                choiceTile(
+                    symbol: "lock.fill",
+                    title: "锁屏 + 熄屏",
+                    caption: "别人开盖看不到",
+                    selected: settings.lockOnLid
+                ) { settings.lockOnLid = true }
+
+                choiceTile(
+                    symbol: "moon.zzz.fill",
+                    title: "只熄屏",
+                    caption: "开盖直接回桌面",
+                    selected: !settings.lockOnLid
+                ) { settings.lockOnLid = false }
+            }
+            Text("任务、网络、后台进程都不受影响")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func choiceTile(
+        symbol: String,
+        title: String,
+        caption: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 30))
+                    .foregroundStyle(selected ? Theme.teal : Color.secondary)
+                    .frame(height: 34)
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(caption)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 172, height: 132)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(selected ? Theme.teal.opacity(0.10) : Color.primary.opacity(0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(selected ? Theme.teal.opacity(0.65) : Color.primary.opacity(0.06),
+                                  lineWidth: selected ? 1.6 : 1)
             )
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - 第 4 步 合盖后
-
-    private var lidPrivacy: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer(minLength: 0)
-            stepHead("合盖之后，屏幕怎么办", "这一步只影响「合盖保活」期间：灯灭掉、内容藏起来，任务照跑。")
-
-            HStack(alignment: .center, spacing: 18) {
-                VStack(alignment: .leading, spacing: 9) {
-                    Toggle(isOn: $settings.lockOnLid) {
-                        Text("合盖后锁定屏幕")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .toggleStyle(.switch)
-                    .tint(Theme.teal)
-
-                    Text(settings.lockOnLid
-                         ? "开盖后需要输入密码才能回到桌面。默认开启，适合机器带出门、或桌边有别人的场景。"
-                         : "只熄屏、不锁屏：屏幕黑掉，但开盖直接回到桌面。方便，但别人开盖就能看到内容。")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: 380, alignment: .leading)
-
-                Spacer(minLength: 0)
-
-                VStack(spacing: 6) {
-                    Image(systemName: settings.lockOnLid ? "lock.fill" : "moon.zzz.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(settings.lockOnLid ? Theme.teal : Color.secondary)
-                    Text(settings.lockOnLid ? "已锁定" : "仅熄屏")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 4) {
-                        Image(systemName: "laptopcomputer")
-                            .font(.system(size: 9))
-                        Text("盖子合上")
-                            .font(.system(size: 9))
-                    }
-                    .foregroundStyle(.tertiary)
-                }
-                .frame(width: 104, height: 92)
-                .background(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.primary.opacity(0.035))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-                )
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
-            )
-
-            Text("锁屏走的是系统自带的 login.framework 入口，不需要辅助功能权限；万一系统没响应，也会先把屏幕熄掉，不会把内容留在亮着的屏幕上。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer()
-        }
-        .padding(.top, 12)
-    }
-
-    // MARK: - 第 5 步 按 App
+    // MARK: - 第 5 页：按 App
 
     private var appWatch: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Spacer(minLength: 0)
-            stepHead("按 App 自动保活", "有些 App 一开就得守着——渲染、下载、训练。选中的 App 一启动就自动开始保活，全部退出后自动放开。")
+        VStack(spacing: 20) {
+            VStack(spacing: 7) {
+                Text("这些 App 开着就保活")
+                    .font(.system(size: 25, weight: .bold))
+                Text("退出就放开，可以多选")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
 
             if candidates.isEmpty {
-                Text("现在没有读到前台 App。之后可以在「设置 → 按 App」里添加。")
+                Text("现在没读到前台 App，之后在设置里加")
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 18)
+                    .foregroundStyle(.tertiary)
+                    .frame(height: 132)
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(chunks(of: Array(candidates.prefix(6)), size: 3).enumerated()), id: \.offset) { _, row in
@@ -299,7 +262,6 @@ struct OnboardingView: View {
                             }
                             if row.count < 3 {
                                 ForEach(0..<(3 - row.count), id: \.self) { _ in
-                                    // 占位用：Color.clear 会在垂直方向撑开，必须钉死高度
                                     Color.clear
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 1)
@@ -308,15 +270,9 @@ struct OnboardingView: View {
                         }
                     }
                 }
+                .frame(maxWidth: 460)
             }
-
-            Text("点一下选中，再点一下取消；没看到想要的，之后在「设置 → 按 App」里添加或删除。")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer()
         }
-        .padding(.top, 12)
     }
 
     private func chunks(of items: [AppWatcher.Running], size: Int) -> [[AppWatcher.Running]] {
@@ -346,60 +302,72 @@ struct OnboardingView: View {
                 Spacer(minLength: 2)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 12))
-                    .foregroundStyle(selected ? Theme.teal : Color.secondary.opacity(0.5))
+                    .foregroundStyle(selected ? Theme.teal : Color.secondary.opacity(0.4))
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 9)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(selected ? Theme.teal.opacity(0.10) : Color.primary.opacity(0.04))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(selected ? Theme.teal.opacity(0.55) : Color.primary.opacity(0.07),
-                                  lineWidth: selected ? 1.3 : 1)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(selected ? Theme.teal.opacity(0.55) : Color.primary.opacity(0.06),
+                                  lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - 第 6 步 授权
+    // MARK: - 第 6 页：授权
 
     private var authorize: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer(minLength: 0)
-            stepHead("最后一步：一次授权", "合盖保活要临时关掉系统睡眠，这一步需要系统密码，只需要一次。")
+        VStack(spacing: 22) {
+            VStack(spacing: 7) {
+                Text("给一次授权")
+                    .font(.system(size: 25, weight: .bold))
+                Text("只放行 pmset 这一条命令")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
 
-            HStack(spacing: 12) {
+            VStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(keeper.privilegeGranted ? Theme.teal.opacity(0.14) : Color.primary.opacity(0.06))
-                        .frame(width: 44, height: 44)
+                        .fill(keeper.privilegeGranted ? Theme.teal.opacity(0.12) : Color.primary.opacity(0.05))
+                        .frame(width: 76, height: 76)
                     Image(systemName: keeper.privilegeGranted ? "checkmark" : "key.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 28, weight: .semibold))
                         .foregroundStyle(keeper.privilegeGranted ? Theme.teal : Color.secondary)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(keeper.privilegeGranted ? "已完成授权" : "还没有授权")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(Privilege.sudoersPath)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if !keeper.privilegeGranted {
+
+                Text("pmset -a disablesleep 0|1")
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    )
+
+                if keeper.privilegeGranted {
+                    Text("已完成")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.teal)
+                } else {
                     Button {
                         authorizing = true
                         _ = Privilege.install()
                         keeper.refreshAll()
                         authorizing = false
                     } label: {
-                        Text(authorizing ? "等待系统弹窗…" : "去授权")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
+                        Text(authorizing ? "等系统弹窗…" : "去授权")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 128)
+                            .padding(.vertical, 9)
                             .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(AnyShapeStyle(Theme.gradient))
                             )
                             .foregroundStyle(.white)
@@ -408,36 +376,6 @@ struct OnboardingView: View {
                     .disabled(authorizing)
                 }
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
-            )
-
-            Text("只放行一条命令：`pmset -a disablesleep 0|1`。写进 /private/etc/sudoers.d/keepon-<uid>，别的命令照旧要密码；卸载 App 前可以在设置里一键撤销。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("也可以先跳过，等真正要合盖保活时再授权。")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-
-            Spacer()
-        }
-        .padding(.top, 12)
-    }
-
-    // MARK: - 通用块
-
-    private func stepHead(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 20, weight: .bold))
-            Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -445,21 +383,21 @@ struct OnboardingView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            if step > 0 {
-                Button {
-                    withAnimation(.easeOut(duration: 0.16)) { step -= 1 }
-                } label: {
-                    Text("上一步")
-                        .font(.system(size: 12.5))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                }
-                .buttonStyle(.plain)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
-                )
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) { step = max(0, step - 1) }
+            } label: {
+                Text("上一步")
+                    .font(.system(size: 12.5))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(Color.primary.opacity(step > 0 ? 0.06 : 0))
+                    )
             }
+            .buttonStyle(.plain)
+            .disabled(step == 0)
+            .opacity(step == 0 ? 0 : 1)
 
             Spacer()
 
@@ -483,7 +421,7 @@ struct OnboardingView: View {
             } label: {
                 Text(step < total - 1 ? "下一步" : "开始使用")
                     .font(.system(size: 12.5, weight: .semibold))
-                    .frame(minWidth: 74)
+                    .frame(minWidth: 78)
                     .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)

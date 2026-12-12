@@ -24,6 +24,8 @@ final class PowerKeeper: ObservableObject {
         case auto
         /// 由「按 App 保活」规则触发
         case app
+        /// 由「下载时保活」触发
+        case download
     }
 
     // MARK: - 对外状态
@@ -55,15 +57,26 @@ final class PowerKeeper: ObservableObject {
     @Published private(set) var deadline: Date?
     /// 规则里那些正在运行的 App 名字（按 App 保活用）
     @Published private(set) var triggeredApps: [String] = []
+    /// 「下载时保活」是否正在生效
+    @Published private(set) var downloading = false
+    /// 当前下行速度，给面板显示用（字节/秒）
+    @Published private(set) var downloadSpeed: Double = 0
 
     @Published var banner: String?
 
     private let settings = AppSettings.shared
     private var assertionID: IOPMAssertionID = 0
+    private var displayAssertionID: IOPMAssertionID = 0
     private var lidEngaged = false
     private var timer: Timer?
     private var tick = 0
     private var lastLidClosed = false
+
+    // 下载探测：两秒一次采样，连续两拍超过阈值算「在下载」，掉速后宽限 20 秒收工
+    private var lastNetSample: (bytes: UInt64, at: Date)?
+    private var fastSamples = 0
+    private var slowSamples = 0
+    private static let downloadThreshold: Double = 400 * 1024
 
     // MARK: - 生命周期
 
@@ -105,6 +118,8 @@ final class PowerKeeper: ObservableObject {
 
         if settings.autoStart { evaluateAutoStart() }
         if tick % 3 == 0 { evaluateAppWatch() }
+        if tick % 2 == 0 { sampleNetwork() }
+        applyDisplayPolicy()
     }
 
     func refreshAll() {
@@ -295,6 +310,17 @@ final class PowerKeeper: ObservableObject {
         return true
     }
 
+    /// 点一下档位就直接开；已经在跑就按新时长重开，模式保持不变。
+    func startPreset(_ seconds: Int, lid: Bool) {
+        if isActive {
+            let keepLid = mode == .lid
+            stop(reason: "换成新时长")
+            start(lid: keepLid, seconds: seconds)
+        } else {
+            start(lid: lid, seconds: seconds)
+        }
+    }
+
     func stop(reason: String = "手动关闭") {
         guard isActive else {
             // 没有会话但系统开关还开着，顺手复位
@@ -349,16 +375,80 @@ final class PowerKeeper: ObservableObject {
     }
 
     private func releaseAssertion() {
+        if displayAssertionID != 0 {
+            IOPMAssertionRelease(displayAssertionID)
+            displayAssertionID = 0
+        }
         guard assertionID != 0 else { return }
         IOPMAssertionRelease(assertionID)
         assertionID = 0
+    }
+
+    // MARK: - 下载时保活
+
+    /// 只认「持续的下行流量」。这是采样近似：局域网拷贝、云盘同步也会被算进来，
+    /// 但它跟 Amphetamine 的判法一致，也比真去挂系统下载 API 稳。
+    private func sampleNetwork() {
+        guard let nowBytes = SystemProbe.networkBytes() else { return }
+        defer { lastNetSample = (nowBytes.inbound + nowBytes.outbound, now) }
+
+        guard let last = lastNetSample else { return }
+        let seconds = max(0.5, now.timeIntervalSince(last.at))
+        let delta = Double(nowBytes.inbound + nowBytes.outbound - last.bytes)
+        let speed = max(0, delta / seconds)
+        downloadSpeed = speed
+
+        guard settings.downloadWatch else {
+            fastSamples = 0
+            slowSamples = 0
+            if downloading { downloading = false }
+            return
+        }
+
+        if speed > Self.downloadThreshold {
+            fastSamples += 1
+            slowSamples = 0
+        } else {
+            fastSamples = 0
+            slowSamples += 1
+        }
+        downloading = fastSamples >= 2
+
+        if isActive {
+            if origin == .download && slowSamples >= 10 {
+                stop(reason: "下载已结束")
+            }
+        } else if fastSamples >= 2 {
+            start(lid: settings.autoLid && privilegeGranted, origin: .download, seconds: 0)
+        }
+    }
+
+    // MARK: - 显示器策略
+
+    /// 「允许显示器睡眠」是默认行为；用户在设置里关掉它，就额外持一根显示器断言。
+    private func applyDisplayPolicy() {
+        let want = isActive && settings.preventDisplaySleep
+        if want && displayAssertionID == 0 {
+            var id: IOPMAssertionID = 0
+            let name = "KeepOn - keep display awake" as CFString
+            let result = IOPMAssertionCreateWithName(
+                kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                name,
+                &id
+            )
+            displayAssertionID = (result == kIOReturnSuccess) ? id : 0
+        } else if !want && displayAssertionID != 0 {
+            IOPMAssertionRelease(displayAssertionID)
+            displayAssertionID = 0
+        }
     }
 
     // MARK: - 闸门
 
     private func enforceGuards() {
         guard let startedAt else { return }
-        let elapsed = now.timeIntervalSince(startedAt)
+        _ = startedAt
 
         if let deadline, now >= deadline {
             stop(reason: "本次 \(AppSettings.durationText(sessionSeconds)) 已到点")

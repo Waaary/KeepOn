@@ -12,15 +12,23 @@ struct SettingsView: View {
     @State private var showCandidates = PreviewState.showCandidates
     @State private var candidates: [AppWatcher.Running] = []
 
+    private var displaySleepBinding: Binding<Bool> {
+        Binding(
+            get: { !settings.preventDisplaySleep },
+            set: { settings.preventDisplaySleep = !$0 }
+        )
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             general.tabItem { Label("通用", systemImage: "gearshape") }.tag(0)
             gates.tabItem { Label("闸门", systemImage: "shield.lefthalf.filled") }.tag(1)
-            apps.tabItem { Label("按 App", systemImage: "app.badge.checkmark") }.tag(2)
+            apps.tabItem { Label("触发与按 App", systemImage: "app.badge.checkmark") }.tag(2)
             authorize.tabItem { Label("授权", systemImage: "key") }.tag(3)
             about.tabItem { Label("关于", systemImage: "info.circle") }.tag(4)
         }
-        .frame(width: 520, height: 460)
+        .frame(width: 520, height: 560)
+        .tint(Theme.teal)
         .padding(.top, 4)
         .sheet(isPresented: $showCandidates) {
             candidateSheet
@@ -48,7 +56,14 @@ struct SettingsView: View {
                 Text("合盖保活时先锁屏再熄屏：内容不亮在别人眼前，解锁需要密码。关掉就只熄屏、不锁屏。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("允许显示器睡眠（跟系统设置走）", isOn: displaySleepBinding)
+                Text(settings.preventDisplaySleep
+                     ? "现在会额外持一根显示器断言：保活期间屏幕一直亮着，比较费电。"
+                     : "保活期间屏幕照常按系统设置关闭，任务不受影响。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+
 
             Section("Agent 判定") {
                 Stepper(value: $settings.graceMinutes, in: 1...60, step: 1) {
@@ -121,6 +136,30 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            HStack(spacing: 9) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 14))
+                    .foregroundStyle(settings.downloadWatch ? Theme.teal : Color.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("下载文件时自动保活")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("看网卡持续下行流量，掉速约 20 秒后放开")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: $settings.downloadWatch)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(Theme.teal)
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+            )
+
             if settings.watchedApps.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "app.dashed")
@@ -168,6 +207,9 @@ struct SettingsView: View {
 
             Toggle("触发时直接用合盖保活", isOn: $settings.appWatchLid)
                 .font(.system(size: 12))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(Theme.teal)
             Text("开启后，规则触发时直接进入合盖保活（需要接电源和授权）；关掉就只防空闲睡眠。")
                 .font(.caption)
                 .foregroundStyle(.secondary)

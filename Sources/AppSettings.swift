@@ -26,6 +26,8 @@ final class AppSettings: ObservableObject {
         static let lockOnLid = "lockOnLid"
         static let watchedApps = "watchedApps"
         static let appWatchLid = "appWatchLid"
+        static let preventDisplaySleep = "preventDisplaySleep"
+        static let downloadWatch = "downloadWatch"
         static let schema = "keepon.schema"
     }
 
@@ -44,6 +46,10 @@ final class AppSettings: ObservableObject {
     @Published var appWatchLid: Bool { didSet { save(appWatchLid, Key.appWatchLid) } }
     /// 盯哪些 App
     @Published var watchedApps: [WatchedApp] { didSet { saveWatched() } }
+    /// 是否顺手拦住显示器睡眠（默认关：允许熄屏，省电且不烧屏）
+    @Published var preventDisplaySleep: Bool { didSet { save(preventDisplaySleep, Key.preventDisplaySleep) } }
+    /// 下载文件时自动保活
+    @Published var downloadWatch: Bool { didSet { save(downloadWatch, Key.downloadWatch) } }
 
     var hasTimeLimit: Bool { defaultSeconds > 0 }
 
@@ -59,7 +65,9 @@ final class AppSettings: ObservableObject {
             Key.graceMinutes: 10.0,
             Key.lidModeDefault: false,
             Key.lockOnLid: true,
-            Key.appWatchLid: false
+            Key.appWatchLid: false,
+            Key.preventDisplaySleep: false,
+            Key.downloadWatch: false
         ])
         defaultSeconds = defaults.integer(forKey: Key.defaultSeconds)
         minBattery = defaults.double(forKey: Key.minBattery)
@@ -71,6 +79,8 @@ final class AppSettings: ObservableObject {
         lockOnLid = defaults.bool(forKey: Key.lockOnLid)
         appWatchLid = defaults.bool(forKey: Key.appWatchLid)
         watchedApps = Self.loadWatched(defaults)
+        preventDisplaySleep = defaults.bool(forKey: Key.preventDisplaySleep)
+        downloadWatch = defaults.bool(forKey: Key.downloadWatch)
 
         migrateIfNeeded()
     }

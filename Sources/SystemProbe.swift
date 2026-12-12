@@ -103,6 +103,33 @@ enum SystemProbe {
         _ = run("/usr/bin/pmset", ["displaysleepnow"])
     }
 
+    // MARK: - 网络吞吐（「下载时保活」用）
+
+    /// 所有物理网卡的收发字节总数。用它做差分算速度，比每次 spawn 一个进程便宜。
+    static func networkBytes() -> (inbound: UInt64, outbound: UInt64)? {
+        var addrs: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addrs) == 0, let head = addrs else { return nil }
+        defer { freeifaddrs(addrs) }
+
+        var inbound: UInt64 = 0
+        var outbound: UInt64 = 0
+        var cursor = head
+        while true {
+            let entry = cursor.pointee
+            if let data = entry.ifa_data, entry.ifa_addr?.pointee.sa_family == UInt8(AF_LINK) {
+                let name = String(cString: entry.ifa_name)
+                if name != "lo0" && !name.hasPrefix("utun") && !name.hasPrefix("awdl") && !name.hasPrefix("llw") {
+                    let stats = data.assumingMemoryBound(to: if_data.self).pointee
+                    inbound += UInt64(stats.ifi_ibytes)
+                    outbound += UInt64(stats.ifi_obytes)
+                }
+            }
+            guard let next = entry.ifa_next else { break }
+            cursor = next
+        }
+        return (inbound, outbound)
+    }
+
     /// 系统级「关闭睡眠」开关（合盖也不睡）
     static func isSystemSleepDisabled() -> Bool {
         let output = run("/usr/bin/pmset", ["-g"]).output
