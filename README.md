@@ -155,6 +155,26 @@ open dist/KeepOn.app           # 菜单栏出现闪电图标
 - 没有自动更新、没有账号、没有云同步。
 - `pmset -g log` 在 GUI 进程里偶尔返回空（输出约 4 MB，非 TTY 时不稳定），所以只在启动和唤醒时解析一次；断言列表改走 `IOPMCopyAssertionsByProcess`，不依赖 `pmset -g assertions` 的文本输出。
 
+## Git 与版本迭代
+
+仓库：`git@github.com:Waaary/KeepOn.git`（私有）。`main` 跟着最新版本走，每次发版打一个 `vX.Y.Z` 标签，随时能按标签回滚。
+
+```bash
+bash scripts/release.sh 1.2.1 "修一处文案"   # 改版本号 → 编译 → 自检 → 打包 → 提交 → 打 tag → 推送
+```
+
+手工流程也一样：`git add -A && git commit && git tag -f vX.Y.Z && git push origin main --tags`。
+
+出问题回到某个版本：
+
+```bash
+git checkout v1.1.0                 # 只看，不动 main
+git switch main && git revert <sha> # 在 main 上反向提交，保留历史
+git reset --hard v1.2.0             # 本地推倒重来（慎用，会丢未提交改动）
+```
+
+已打的标签：`v1.0.0`（首个可用版）、`v1.1.0`（合盖锁屏 + 默认不限 + 五页引导）、`v1.2.0`（本次时长 / 按 App / 新图标 / 官网改版）。
+
 ## Git 提交
 
 按功能分批提交，用 `git log --oneline` 能看到完整演进：
