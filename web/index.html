@@ -1,478 +1,149 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KeepOn — 合上盖子，任务接着跑</title>
-<meta name="description" content="macOS 菜单栏工具：给长跑的 Agent 任务留一口气。合盖不断网、按 App 自动保活、本次时长精确到秒。">
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap">
-<script>document.documentElement.className += ' js';</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KeepOn · Mac 合盖保活工具</title>
+<meta name="description" content="KeepOn 是 macOS 菜单栏保活工具。使用电池或外接电源时都能合盖运行，默认锁屏熄屏，支持定时、按 App、Agent 和下载自动保活。">
+<link rel="icon" href="assets/icon.png">
 <style>
-:root{
-  --ink:#1d1d1f;
-  --ink-2:#6e6e73;
-  --ink-3:#86868b;
-  --paper:#f5f5f7;
-  --on-dark:#f5f5f7;
-  --on-dark-2:#a1a1a6;
-  --line-dark:rgba(255,255,255,.14);
-  --line-light:rgba(0,0,0,.08);
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Noto Sans SC","Helvetica Neue",Arial,sans-serif;
-  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{
-  margin:0;
-  font-family:var(--font);
-  background:#000;
-  color:var(--on-dark);
-  -webkit-font-smoothing:antialiased;
-  text-rendering:optimizeLegibility;
-}
+:root{--ink:#132f35;--soft:#49606a;--accent:#006a61;--line:#d9e3e4;--paper:#f4f7f7}
+*{box-sizing:border-box;letter-spacing:0}
+html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure,pre{margin:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance}
+h2{font-size:40px}h3{font-size:21px}p{color:var(--soft);text-wrap:pretty}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:4px}
 img{display:block;max-width:100%;height:auto}
-a{color:inherit;text-decoration:none}
-
-/* ===== 通用 ===== */
-.wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 24px}
-.dark{background:#000;color:var(--on-dark)}
-.light{background:#fff;color:var(--ink)}
-section{padding:clamp(72px,10vw,140px) 0}
-.eyebrow{font-size:17px;font-weight:500;letter-spacing:.01em;margin:0 0 14px}
-.dark .eyebrow{color:var(--on-dark-2)}
-.light .eyebrow{color:var(--ink-2)}
-h1{font-size:clamp(42px,7.4vw,96px);line-height:1.05;font-weight:600;letter-spacing:-.025em;margin:0}
-h2{font-size:clamp(32px,5vw,62px);line-height:1.08;font-weight:600;letter-spacing:-.02em;margin:0}
-h3{font-size:22px;line-height:1.3;font-weight:600;margin:0}
-.lead{font-size:clamp(18px,2.1vw,24px);line-height:1.5;font-weight:400;margin:22px 0 0;max-width:680px}
-.dark .lead{color:var(--on-dark-2)}
-.light .lead{color:var(--ink-2)}
-.center{text-align:center}
-.center .lead{margin-left:auto;margin-right:auto}
-.head{margin-bottom:clamp(40px,5vw,68px)}
-
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  padding:14px 30px;border-radius:980px;font-size:17px;font-weight:500;line-height:1;
-  transition:transform .2s ease,opacity .2s ease,background .2s ease}
-.btn:active{transform:scale(.98)}
-.dark .btn-primary{background:#fff;color:#000}
-.light .btn-primary{background:#000;color:#fff}
-.btn-ghost{border:1px solid currentColor;opacity:.85}
-.btn-ghost:hover{opacity:1}
-.cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px}
-.center .cta{justify-content:center}
-
-.shot{width:100%;border-radius:22px;overflow:hidden}
-.dark .shot{border:1px solid var(--line-dark);box-shadow:0 40px 90px rgba(0,0,0,.6)}
-.light .shot{border:1px solid var(--line-light);box-shadow:0 30px 70px rgba(0,0,0,.12)}
-
-.reveal{opacity:1;transform:none}
-html.js .reveal{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
-html.js .reveal.in{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){
-  html.js .reveal{opacity:1;transform:none;transition:none}
-  html{scroll-behavior:auto}
-}
-
-/* ===== 导航 ===== */
-header.nav{position:sticky;top:0;z-index:50;background:rgba(0,0,0,.82);
-  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
-  border-bottom:1px solid rgba(255,255,255,.08)}
-.nav-in{display:flex;align-items:center;gap:22px;height:52px}
-.brand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;letter-spacing:-.01em}
-.brand img{width:24px;height:24px;border-radius:6px}
-.nav-links{display:flex;gap:26px;margin-left:auto;font-size:13px;color:var(--on-dark-2)}
-.nav-links a:hover{color:#fff}
-.nav-cta{font-size:13px;padding:7px 16px;border-radius:980px;background:#fff;color:#000;font-weight:500}
-@media(max-width:820px){.nav-links{display:none}.nav-cta{margin-left:auto}}
-
-/* ===== 首屏 ===== */
-.hero{padding-top:clamp(64px,9vw,120px);padding-bottom:clamp(56px,8vw,110px)}
-.hero .icon{width:96px;height:96px;border-radius:22px;margin:0 auto 30px;display:block;
-  box-shadow:0 0 0 1px rgba(255,255,255,.14),0 24px 60px rgba(0,0,0,.6)}
-.hero .cta{margin-top:38px}
-.hero-note{margin-top:18px;font-size:13px;color:var(--ink-3)}
-.hero-figure{margin-top:clamp(44px,6vw,76px);max-width:420px;margin-left:auto;margin-right:auto}
-
-/* ===== 四个能力 ===== */
-.abilities{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line-dark);
-  border:1px solid var(--line-dark);border-radius:28px;overflow:hidden}
-.ability{background:#000;padding:34px 28px}
-.ability .num{font-size:13px;color:var(--ink-3);font-family:var(--mono)}
-.ability h3{margin:16px 0 10px}
-.ability p{margin:0;font-size:15px;line-height:1.6;color:var(--on-dark-2)}
-@media(max-width:900px){.abilities{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:560px){.abilities{grid-template-columns:1fr}}
-
-/* ===== 两栏 ===== */
-.split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,5vw,72px);align-items:center}
-.split.reverse .split-text{order:2}
-@media(max-width:900px){.split{grid-template-columns:1fr}.split.reverse .split-text{order:0}}
-.split-text ul{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:14px}
-.split-text li{display:flex;gap:12px;font-size:16px;line-height:1.55}
-.split-text li i{flex:none;width:6px;height:6px;border-radius:50%;margin-top:9px;background:currentColor;opacity:.5}
-.dark .split-text li{color:var(--on-dark-2)}
-.light .split-text li{color:var(--ink-2)}
-.split-figure{display:flex;flex-direction:column;gap:16px}
-
-/* ===== 引导画廊 ===== */
-.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-.gallery figure{margin:0}
-.gallery figcaption{margin-top:12px;font-size:13px;color:var(--on-dark-2);text-align:center}
-.gallery figcaption b{display:block;color:#fff;font-weight:600;font-size:14px;margin-bottom:3px}
-@media(max-width:900px){.gallery{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:560px){.gallery{grid-template-columns:1fr}}
-
-/* ===== 原理 ===== */
-.layers{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-.layer{background:var(--paper);border-radius:26px;padding:30px}
-.layer .tag{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
-.layer h3{margin:12px 0 10px}
-.layer p{margin:0;font-size:15px;line-height:1.6;color:var(--ink-2)}
-@media(max-width:900px){.layers{grid-template-columns:1fr}}
-.code{margin-top:24px;background:#000;border-radius:20px;padding:22px 24px;overflow-x:auto}
-.code-head{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--ink-3);font-family:var(--mono);margin-bottom:12px}
-.code pre{margin:0;font-family:var(--mono);font-size:13px;line-height:1.7;color:#e8e8ed;white-space:pre}
-
-/* ===== 对比表 ===== */
-.table-wrap{overflow-x:auto;border:1px solid var(--line-dark);border-radius:26px}
-table{width:100%;border-collapse:collapse;min-width:640px}
-th,td{padding:18px 24px;text-align:left;font-size:15px;border-bottom:1px solid var(--line-dark)}
-thead th{font-size:13px;color:var(--on-dark-2);font-weight:500}
-tbody tr:last-child td{border-bottom:none}
-td.keep{color:#fff;font-weight:500}
-td.no{color:var(--ink-3)}
-td:first-child{color:var(--on-dark-2)}
-
-/* ===== 上手 ===== */
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:step}
-.step{background:var(--paper);border-radius:26px;padding:30px}
-.step::before{counter-increment:step;content:counter(step,decimal-leading-zero);
-  font-family:var(--mono);font-size:13px;color:var(--ink-3);display:block;margin-bottom:12px}
-.step h3{margin-bottom:10px}
-.step p{margin:0;font-size:15px;line-height:1.6;color:var(--ink-2)}
-@media(max-width:900px){.steps{grid-template-columns:1fr}}
-.note{margin-top:26px;font-size:13px;line-height:1.7;color:var(--ink-2)}
-
-/* ===== 页脚 ===== */
-footer{background:#000;color:var(--on-dark-2);padding:46px 0 60px;border-top:1px solid rgba(255,255,255,.08)}
-.footer-in{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:13px;line-height:1.7}
-footer b{color:#fff;font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #1483be;outline-offset:4px}
+.wrap{width:min(1080px,90%);margin:auto}
+header{position:sticky;top:0;z-index:2;background:#ffffffed;backdrop-filter:blur(18px);border-bottom:1px solid #182f3612}
+nav,.brand,.links,.actions,footer .wrap{display:flex;align-items:center}
+nav{height:60px;gap:30px;font-size:14px}.brand{gap:7px;font-size:20px;font-weight:700;margin-right:auto}.brand img{width:33px}
+.links{gap:30px}.cta{background:var(--ink);color:white;display:inline-block;padding:8px 19px;border-radius:24px;font-weight:550;white-space:nowrap}
+.cta:hover{background:var(--accent);text-decoration:none}
+.hero{text-align:center;background:#e2f3f8 url('assets/ridges.jpg') center bottom/100% 100% no-repeat;min-height:0;padding:clamp(22px,4vh,50px) 0 36px}
+.hero h1{display:flex;align-items:center;justify-content:center;gap:12px;font-size:64px;line-height:1.1}
+.hero h1 img{width:76px}.hero h2{font-size:32px;margin:12px 0 9px}
+.hero p{color:#29464e;font-size:17px;margin:auto;max-width:600px;padding-inline:18px}
+.actions{justify-content:center;gap:24px;margin:18px 0 24px;font-size:15px}.actions a+ a{font-weight:600}
+.shot{border-radius:12px;box-shadow:0 20px 52px #0a243538,0 2px 6px #0918161f;outline:1px solid #15273118}
+.hero .shot{margin:auto;width:min(368px,76vw,36vh);min-width:228px}
+.band{padding:72px 0}.muted{background:var(--paper)}.intro{text-align:center;max-width:720px;margin:auto}.intro p{margin-top:15px;font-size:18px}
+.columns{display:grid;grid-template-columns:repeat(3,1fr);gap:42px;margin-top:50px}
+.columns article{border-top:1px solid #aebfc0;padding-top:18px}.columns p,.split p{margin-top:12px}
+.kicker{font-size:14px;font-weight:650;display:block;color:var(--accent);margin-bottom:12px}
+.split{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:9%}.split>div{min-width:0}
+.preview{display:grid;place-items:center;gap:24px}.preview>img{width:min(100%,368px)}
+.switcher{display:flex;background:#dce5e6;border-radius:8px;padding:4px;gap:3px;max-width:100%}
+.switcher button{border:0;background:none;font-size:14px;padding:6px 15px;border-radius:5px;font-weight:550}
+.switcher button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #15394026}
+.switcher button:hover{color:var(--accent)}
+#duration .picture{width:min(100%,368px);aspect-ratio:368/526;display:grid;place-items:center}
+.picture img{max-height:100%;width:auto;max-width:100%}
+#guide .preview img{width:100%}
+.notes{margin:24px 0 0;padding:0;list-style:none}.notes li{padding:14px 0;border-top:1px solid var(--line)}
+.notes b{display:block;margin-bottom:4px}.notes span{color:var(--soft)}
+#lid{background:#103139;color:white}#lid p{color:#d1e3e5}#lid .kicker{color:#86dfce}#lid article{border-color:#52747b}
+#how .wrap{max-width:810px}details{border-bottom:1px solid var(--line);padding:18px 0}summary{cursor:pointer;font-weight:600}details p{padding:10px 0 0}code{font:14px/1.7 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+#start h2{margin-bottom:18px}#start a{margin-top:18px}pre{background:#122a30;color:#edfffb;padding:24px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}pre code{font-size:13px}
+footer .wrap{justify-content:space-between;padding:23px 0;font-size:13px;color:var(--soft)}
+@media(max-width:800px){nav{gap:14px}.links{gap:14px}.links a:nth-child(2),.links a:nth-child(4){display:none}.columns{gap:22px}.split{gap:5%}.switcher button{padding:6px 10px}h2{font-size:32px}.band{padding:52px 0}}
+@media(max-width:660px){.wrap{width:88%}nav{height:54px}.links{display:none}.brand{font-size:18px}.cta{padding:7px 15px}.hero{padding:28px 0;background-size:auto 100%;background-position:56% bottom}.hero h1{font-size:46px;gap:6px}.hero h1 img{width:58px}.hero h2{font-size:24px;margin:11px 0}.hero p{font-size:15px;max-width:365px}.hero .shot{width:min(75vw,34vh);min-width:198px}.actions{margin:14px auto 21px;gap:18px;font-size:14px}.band{padding:42px 0}.columns,.split{grid-template-columns:1fr;gap:25px}.columns{margin-top:28px}.columns p{margin-top:6px}.intro p{font-size:16px}h2{font-size:28px}h3{font-size:19px}.switcher button{font-size:13px;padding:7px 9px}#duration .picture{width:min(100%,300px)}#guide .preview{gap:16px}pre{padding:16px}.notes{margin-top:17px}}
+@media(max-height:730px){.hero{padding:15px 0 20px}.hero h1{font-size:40px}.hero h1 img{width:48px}.hero h2{font-size:23px;margin:8px auto}.actions{margin:12px 0 16px}.hero .shot{min-width:0;width:min(32vh,68vw)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body id="top">
-
-<!-- ===== 导航 ===== -->
-<header class="nav">
-  <div class="wrap nav-in">
-    <a class="brand" href="#top">
-      <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/BpdIb40EcoihyLxpjtbcb1IJnec" alt="KeepOn 图标">
-      <span>KeepOn</span>
-    </a>
-    <nav class="nav-links">
-      <a href="#ability">能力</a>
-      <a href="#duration">本次时长</a>
-      <a href="#apps">按 App</a>
-      <a href="#lid">合盖</a>
-      <a href="#guide">引导</a>
-      <a href="#how">原理</a>
-    </nav>
-    <a class="nav-cta" href="#start">下载安装</a>
-  </div>
-</header>
-
-<!-- ===== 首屏 ===== -->
-<section class="dark hero">
-  <div class="wrap center">
-    <img class="icon reveal" src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/BpdIb40EcoihyLxpjtbcb1IJnec" alt="KeepOn 图标">
-    <p class="eyebrow reveal">macOS 菜单栏工具</p>
-    <h1 class="reveal">合上盖子，<br>任务接着跑。</h1>
-    <p class="lead reveal">点一个档位就开始，合上盖子也不断网。不做「永不睡眠」那种粗暴开关，只在你要的那段时间里开一扇门。</p>
-    <div class="cta reveal">
-      <a class="btn btn-primary" href="#start">下载安装</a>
-      <a class="btn btn-ghost" href="#how">看它怎么工作</a>
-    </div>
-    <p class="hero-note reveal">macOS 14+ · Apple Silicon / Intel · 菜单栏常驻，不占 Dock</p>
-
-    <div class="hero-figure reveal">
-      <div class="shot">
-        <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/HX8nb1Y7YoJFYFxTjhtcqwmMnWe" alt="KeepOn 面板">
-      </div>
-    </div>
-  </div>
+<header><nav class="wrap" aria-label="主要导航">
+  <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="33" height="33">KeepOn</a>
+  <div class="links"><a href="#ability">自动保活</a><a href="#duration">计时</a><a href="#lid">合盖保护</a><a href="#how">常见问题</a><a href="#guide">使用引导</a></div>
+  <a class="cta" href="#start">获取 KeepOn</a>
+</nav></header>
+<main>
+<section class="hero">
+  <h1><img src="assets/icon.png" alt="" width="76" height="76">KeepOn</h1>
+  <h2>合上 Mac，任务继续运行。</h2>
+  <p>一款 macOS 菜单栏保活工具。合盖时默认锁屏、熄屏，使用电池也能继续工作。</p>
+  <div class="actions"><a class="cta" href="#start">获取 KeepOn</a><a href="#duration">查看界面预览 ↓</a></div>
+  <img class="shot" src="assets/panel.png" width="736" height="1052" alt="KeepOn 合盖保活面板，显示已用时间、剩余时间和结束保活按钮">
 </section>
-
-<!-- ===== 四个能力 ===== -->
-<section id="ability" class="dark">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">它只解决四件具体的事</p>
-      <h2>不是「让 Mac 永不睡眠」。</h2>
-      <p class="lead">按场景开一扇门：该跑的时候别停，该停的时候立刻停。</p>
-    </div>
-
-    <div class="abilities reveal">
-      <div class="ability">
-        <span class="num">01</span>
-        <h3>人走开，任务不停</h3>
-        <p>数据清洗、批量生成、跑测试。你去吃饭，机器不睡，进程和网络都还在。</p>
-      </div>
-      <div class="ability">
-        <span class="num">02</span>
-        <h3>合盖不断网</h3>
-        <p>合盖不是断网，是系统入睡。拦住睡眠，Wi-Fi 和后台连接照旧。</p>
-      </div>
-      <div class="ability">
-        <span class="num">03</span>
-        <h3>按 App、按下载自动保活</h3>
-        <p>指定的 App 一启动就自动开始，全部退出就放开；有大文件在下载，也替你守着。</p>
-      </div>
-      <div class="ability">
-        <span class="num">04</span>
-        <h3>撑了多久，一眼看到</h3>
-        <p>菜单栏实时走秒，面板里还有距上次睡眠、本次开机、是否被打断，不用去翻系统日志。</p>
-      </div>
-    </div>
+<section id="ability" class="band"><div class="wrap">
+  <div class="intro"><h2>任务开始时，自动保活。</h2><p>选好触发条件，任务结束后，KeepOn 会自动放开对应的保活。</p></div>
+  <div class="columns" id="apps">
+    <article><h3>按 APP 保活</h3><p>从面板搜索已安装的应用，不用先打开。指定应用启动时开始保活，全部退出后结束。点应用旁的减号即可移除规则。</p></article>
+    <article><h3>Agent 运行时保活</h3><p>配置 <code>keepon-hook</code> 后，在面板打开自动检测。Agent 报告任务结束，或超过设定时间没有新活动，保活就会结束。</p></article>
+    <article><h3>下载时保活</h3><p>下行速度连续两次超过 400 KB/s 时启动，持续降速 20 秒后结束。它根据流量判断，云盘同步也可能触发。</p></article>
   </div>
-</section>
-
-<!-- ===== 本次时长 ===== -->
-<section id="duration" class="light">
-  <div class="wrap">
-    <div class="split">
-      <div class="split-text reveal">
-        <p class="eyebrow">本次时长</p>
-        <h2>一次点击，<br>就能开跑。</h2>
-        <p class="lead">几个常用档位直接摆在面板上，点哪个就按哪个开，不用先选再确认。</p>
-        <ul>
-          <li><i></i><span>∞ / 5 分 / 15 分 / 30 分 / 1 / 2 / 4 小时，<b>点一下立刻开始</b>，正在跑时点另一个档位就换成新时长。</span></li>
-          <li><i></i><span>要更细就用下面的 <b>时 / 分 / 秒</b> 三个拨盘，最细到秒。</span></li>
-          <li><i></i><span>开始后显示倒计时，<b>到点无条件放开</b>，并响一声提醒。</span></li>
-          <li><i></i><span>设置里的默认值只管「下次开始用多少」，面板上的临时改动不写回设置。</span></li>
-          <li><i></i><span>温度过高、电量过低照样立刻放开——那两道闸门不给你关。</span></li>
-        </ul>
-      </div>
-      <div class="split-figure reveal">
-        <div class="shot">
-          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/T7U0bAtqroMwopxFJ4BcplbTnjb" alt="面板上的本次时长选择">
-        </div>
-      </div>
-    </div>
+</div></section>
+<section id="duration" class="band muted"><div class="wrap split">
+  <div><span class="kicker">菜单栏计时</span><h2>点一个时长，<br>马上开始。</h2>
+    <ul class="notes">
+      <li><b>七个常用选项</b><span>从 5 分钟到 4 小时，或选择不限时。合盖开关决定运行模式，主按钮始终是「开始保活」。</span></li>
+      <li><b>自定义到秒</b><span>在侧边弹窗输入时、分、秒。运行中也能重新计时，不改变下次的默认时长。</span></li>
+      <li><b>随时结束</b><span>点红色「结束保活」后，本轮已触发的自动规则会暂停，直到触发条件消失。</span></li>
+    </ul>
   </div>
-</section>
-
-<!-- ===== 按 App ===== -->
-<section id="apps" class="dark">
-  <div class="wrap">
-    <div class="split reverse">
-      <div class="split-text reveal">
-        <p class="eyebrow">按 App · 按下载</p>
-        <h2>它一开，<br>就替你守着。</h2>
-        <p class="lead">渲染、训练这类 App，只要开着就该让机器别睡。规则建好之后，你不用再想这件事。</p>
-        <ul>
-          <li><i></i><span>从正在运行的 App 里挑，或者直接选一个 <b>.app</b>；规则按 bundle id 记，换名字也不丢。</span></li>
-          <li><i></i><span>规则里的 App <b>启动即自动开始保活</b>，全部退出就自动放开。</span></li>
-          <li><i></i><span>手动开的保活不受规则影响，不会被规则掐掉。</span></li>
-          <li><i></i><span>大文件在下载时也能自动保活：持续下行超过约 400 KB/s 就开，掉速 20 秒后放开。</span></li>
-          <li><i></i><span>触发时可以直接用合盖保活，前提是接了电源、做过一次授权。</span></li>
-        </ul>
-      </div>
-      <div class="split-figure reveal">
-        <div class="shot">
-          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/OsGxbcTqxo8oG7xcqh6cv0LjnOf" alt="按 App 规则列表">
-        </div>
-        <div class="shot">
-          <img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/LlgtbsdR1oh0swxtW1mc7v3tnlc" alt="从运行中的 App 添加规则">
-        </div>
-      </div>
+  <figure class="preview">
+    <div class="switcher" role="group" aria-label="菜单栏界面预览">
+      <button aria-pressed="true" data-image="panel-idle" data-alt="待机面板，快速开始位于合盖开关上方">待机</button>
+      <button aria-pressed="false" data-image="panel" data-alt="合盖保活运行中，倒计时和结束按钮">运行中</button>
+      <button aria-pressed="false" data-image="duration" data-alt="自定义时间输入框，示例为 1 时 2 分 5 秒">自定义时间</button>
     </div>
+    <div class="picture"><img class="shot" src="assets/panel-idle.png" alt="待机面板，快速开始位于合盖开关上方"></div>
+  </figure>
+</div></section>
+<section id="lid" class="band"><div class="wrap">
+  <span class="kicker">合盖保护</span><h2>屏幕熄灭，保活继续。</h2>
+  <div class="columns">
+    <article><h3>默认锁屏</h3><p>开始后，确认面板显示「合盖保活」再合盖。KeepOn 会先请求锁屏，再熄屏。即使打开了显示器常亮，合盖时也会熄屏。</p></article>
+    <article><h3>拔电不中断</h3><p>使用电池或外接电源均可开启。电池供电时，低于所设电量下限就会停止，默认下限为 20%。</p></article>
+    <article><h3>过热或到时停止</h3><p>系统报告严重热压力，或达到设定时长时，KeepOn 会结束保活。合盖运行仍会产生热量，请保持通风。</p></article>
   </div>
-</section>
-
-<!-- ===== 合盖 ===== -->
-<section id="lid" class="light">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">合盖之后</p>
-      <h2>灯灭掉，内容藏起来，任务照跑。</h2>
-      <p class="lead">合盖保活期间，盖子一合上，KeepOn 先锁屏再熄屏：只关显示，不动进程和网络。要不要锁屏由你决定，默认锁上。</p>
+</div></section>
+<section id="guide" class="band"><div class="wrap split">
+  <div><span class="kicker">首次使用</span><h2>三步设置 KeepOn</h2><p>先了解合盖保活，再选择登录时启动、合盖锁屏、自动规则和默认时长。最后，由你决定是否授权。</p><p>普通保活无需授权，只防止空闲睡眠。需要重新设置时，打开菜单栏面板底部的「使用引导」。</p></div>
+  <figure class="preview">
+    <div class="switcher" role="group" aria-label="引导页面预览">
+      <button aria-pressed="true" data-image="onboard-0" data-alt="第一步，了解 KeepOn">产品介绍</button>
+      <button aria-pressed="false" data-image="onboard-1" data-alt="第二步，选择登录启动、合盖和自动保活偏好">常用设置</button>
+      <button aria-pressed="false" data-image="onboard-2" data-alt="第三步，决定是否授权合盖保活">授权</button>
     </div>
-
-    <div class="layers reveal">
-      <div class="layer">
-        <span class="tag">STEP 01</span>
-        <h3>锁屏</h3>
-        <p>走系统自带的 login.framework 入口，不需要辅助功能权限。默认开启，开盖要输密码才能回桌面。</p>
-      </div>
-      <div class="layer">
-        <span class="tag">STEP 02</span>
-        <h3>熄屏</h3>
-        <p>只关显示器，进程和网络照跑。不开合盖时也能单独选择「允许熄屏」，屏幕该黑就黑，任务不受影响。</p>
-      </div>
-      <div class="layer">
-        <span class="tag">STEP 03</span>
-        <h3>开盖</h3>
-        <p>屏幕亮起停在锁屏页，任务在后台继续。想更省事，可以在设置里把锁屏关掉，只熄屏。</p>
-      </div>
-    </div>
+    <img class="shot" width="1280" height="1000" src="assets/onboard-0.png" alt="第一步，了解 KeepOn">
+  </figure>
+</div></section>
+<section id="how" class="band muted"><div class="wrap">
+  <h2>常见问题</h2>
+  <details><summary>为什么合盖保活需要管理员授权？</summary><p>合盖保活需要临时关闭系统睡眠。授权后，当前账户可以免密执行 <code>pmset -a disablesleep 0</code> 和 <code>pmset -a disablesleep 1</code>。这项权限对当前账户生效，不限于 KeepOn。可以在「设置 → 授权」里撤销。</p></details>
+  <details><summary>异常退出后，Mac 不再自动睡眠怎么办？</summary><p>重新打开 KeepOn，在「设置 → 授权」查看系统睡眠状态。确认其他工具不需要禁用睡眠后，点「恢复系统睡眠」。卸载前先结束合盖保活并撤销授权。</p></details>
+  <details><summary>保活能保证网络一直连接吗？</summary><p>KeepOn 防止 Mac 因睡眠而中断任务，但无法阻止 Wi-Fi 掉线、远端会话超时或应用自身退出。</p></details>
+  <details><summary>只需要屏幕常亮，应该怎么设置？</summary><p>关闭「合盖保活」，打开「开启显示器常亮」后开始保活。常亮只在开盖保活期间生效，关闭常亮不会结束当前任务。</p></details>
+</div></section>
+<section id="start" class="band"><div class="wrap split">
+  <div><span class="kicker">macOS 14 或更高版本</span><h2>从源码构建 KeepOn</h2><p>需要 GitHub 仓库访问权限和 Xcode 命令行工具。在 Mac 的终端执行以下命令，生成本地签名的应用。当前构建未经 Apple 公证。</p>
+    <a class="cta" href="https://github.com/Waaary/KeepOn">在 GitHub 查看项目 ↗</a>
   </div>
-</section>
-
-<!-- ===== 引导 ===== -->
-<section id="guide" class="dark">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">首次启动</p>
-      <h2>六页，一眼看完。</h2>
-      <p class="lead">一页一个图、一句话。要你选的只有三处：默认时长、合盖后锁不锁屏、盯哪些 App。选完直接写进设置。</p>
-    </div>
-
-    <div class="gallery reveal">
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/BdM7blUIJokKPhxUEXscyx1PngM" alt="引导第 1 页"></div>
-        <figcaption><b>01 欢迎</b>合盖，任务接着跑</figcaption>
-      </figure>
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/WoNEbOVEgoDY2bxfp8Lc0ekRnMc" alt="引导第 2 页"></div>
-        <figcaption><b>02 用法</b>点档位 · 合盖 · 走人</figcaption>
-      </figure>
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/YsM2bnAPZozEmMx0LEpcZepdnxf" alt="引导第 3 页"></div>
-        <figcaption><b>03 默认时长</b>∞ / 2h / 4h / 8h</figcaption>
-      </figure>
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/FeIqbh0MVoJb0exoQJIcc6Btnqg" alt="引导第 4 页"></div>
-        <figcaption><b>04 锁不锁屏</b>默认锁，保护隐私</figcaption>
-      </figure>
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/Cv33b5S1loz2oDxd7vhcZHG4nsc" alt="引导第 5 页"></div>
-        <figcaption><b>05 按 App</b>点选即生效</figcaption>
-      </figure>
-      <figure>
-        <div class="shot"><img src="https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/KFIrbfrvfo39nsx4f3McjMZznUb" alt="引导第 6 页"></div>
-        <figcaption><b>06 授权</b>只放行一条命令</figcaption>
-      </figure>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 原理 ===== -->
-<section id="how" class="light">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">它怎么做到的 · 断言持锁 → 免密开关 → 实时回读</p>
-      <h2>三层，各管一件事。</h2>
-      <p class="lead">能少动系统就少动；真要动，也只动一条命令，用完立刻复位。</p>
-    </div>
-
-    <div class="layers reveal">
-      <div class="layer">
-        <span class="tag">LAYER 01</span>
-        <h3>防空闲睡眠断言</h3>
-        <p>用 IOPMAssertionCreateWithName 持一条断言，名字叫 KeepOn - Agent task running。只有它能拦住空闲睡眠。</p>
-      </div>
-      <div class="layer">
-        <span class="tag">LAYER 02</span>
-        <h3>合盖关系统睡眠</h3>
-        <p>合盖保活要临时关掉系统睡眠：pmset -a disablesleep 1。这里只申请这一条命令的免密权限。</p>
-      </div>
-      <div class="layer">
-        <span class="tag">LAYER 03</span>
-        <h3>每秒回读真实状态</h3>
-        <p>电量走 IOPS、合盖走 IOPMrootDomain、温度走 ProcessInfo.thermalState。状态不是缓存的，是每秒问系统的。</p>
-      </div>
-    </div>
-
-    <div class="code reveal">
-      <div class="code-head"><span>/private/etc/sudoers.d/keepon-501</span><span>只放行一条命令</span></div>
-      <pre>waaary ALL=(root) NOPASSWD: NOSETENV: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1</pre>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 差异 ===== -->
-<section id="diff" class="dark">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">差在哪 · 合盖保活本身不稀奇</p>
-      <h2>它知道什么时候必须停。</h2>
-    </div>
-
-    <div class="table-wrap reveal">
-      <table>
-        <thead>
-          <tr><th><span>能力</span></th><th><span>常见合盖保活工具</span></th><th><span>KeepOn</span></th></tr>
-        </thead>
-        <tbody>
-          <tr><td><span>合盖后仍联网、Agent 继续跑</span></td><td><span>✓</span></td><td class="keep"><span>✓</span></td></tr>
-          <tr><td><span>本次时长精确到秒</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 时 / 分 / 秒 + 倒计时</span></td></tr>
-          <tr><td><span>按 App 自动保活</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 启动即保活，退出即放开</span></td></tr>
-          <tr><td><span>合盖后熄屏并锁屏</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 默认锁屏，可关</span></td></tr>
-          <tr><td><span>温度过高自动放开</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 热压力过高即停</span></td></tr>
-          <tr><td><span>电量过低自动放开</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 低于阈值即停</span></td></tr>
-          <tr><td><span>按 Agent 会话自动开 / 关</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 空闲即放开</span></td></tr>
-          <tr><td><span>卸载时清理提权规则</span></td><td class="no"><span>—</span></td><td class="keep"><span>✓ 设置里一键撤销</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<!-- ===== 上手 ===== -->
-<section id="start" class="light">
-  <div class="wrap">
-    <div class="head center reveal">
-      <p class="eyebrow">上手</p>
-      <h2>三步，两分钟。</h2>
-      <p class="lead">App 是本地 ad-hoc 签名版本，不联网、不上传任何数据。第一次打开会先走六页引导。</p>
-    </div>
-
-    <div class="steps reveal">
-      <div class="step">
-        <h3>拖进「应用程序」</h3>
-        <p>首次打开右键 → 打开。本地签名会被 Gatekeeper 提一次醒，之后不再打扰。</p>
-      </div>
-      <div class="step">
-        <h3>引导里顺手选三件事</h3>
-        <p>默认时长（推荐「不限」）、合盖后锁不锁屏（默认锁）、盯哪些 App。都能在设置里再改。</p>
-      </div>
-      <div class="step">
-        <h3>点菜单栏图标开始</h3>
-        <p>想合盖保活，先在「设置 → 授权」里弹一次密码框，写入只含一条命令的规则；之后不用再管。</p>
-      </div>
-    </div>
-
-    <p class="note reveal">安装包 KeepOn-1.2.0.zip 随对话交付。合盖保活依赖系统设置，重启或异常退出后可能残留 SleepDisabled = 1，面板和设置里都会显示当前状态，随时可以手动复位。</p>
-  </div>
-</section>
-
-<!-- ===== 页脚 ===== -->
-<footer>
-  <div class="wrap footer-in">
-    <div><b>KeepOn</b> · macOS 菜单栏工具 · 版本 1.2.0</div>
-    <div>本地运行 · 不联网 · 不上传数据</div>
-  </div>
-</footer>
-
+  <pre><code>git clone https://github.com/Waaary/KeepOn.git
+cd KeepOn
+bash scripts/build.sh
+open dist/KeepOn.app</code></pre>
+</div></section>
+</main>
+<footer class="muted"><div class="wrap"><b>KeepOn for macOS</b><a href="#top">返回顶部 ↑</a></div></footer>
 <script>
-(function () {
-  var items = document.querySelectorAll('.reveal');
-  function showAll() {
-    for (var k = 0; k < items.length; k++) items[k].classList.add('in');
-  }
-  if (!('IntersectionObserver' in window)) { showAll(); return; }
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('in');
-        io.unobserve(entry.target);
-      }
+for (const figure of document.querySelectorAll('.preview')) {
+  const image = figure.querySelector('img');
+  const buttons = figure.querySelectorAll('button');
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+      image.src = 'assets/' + button.dataset.image + '.png';
+      image.alt = button.dataset.alt;
     });
-  }, { threshold: 0.08, rootMargin: '0px 0px 200px 0px' });
-  for (var j = 0; j < items.length; j++) io.observe(items[j]);
-  // 兜底：静态整页截图或脚本被拦时，3 秒后全部显示，绝不留空白
-  setTimeout(showAll, 3000);
-})();
+  }
+}
 </script>
 </body>
 </html>
