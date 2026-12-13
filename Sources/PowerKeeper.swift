@@ -178,6 +178,8 @@ final class PowerKeeper: ObservableObject {
 
     /// 合盖后：先锁屏再关屏。锁屏失败也要把屏幕熄掉，别让内容亮在那儿。
     private func enterPrivacyMode() {
+        privacyMode = true
+        applyDisplayPolicy()
         var parts: [String] = []
         if settings.lockOnLid {
             if ScreenLock.lock() {
@@ -186,9 +188,7 @@ final class PowerKeeper: ObservableObject {
                 parts.append("锁屏没成功（检查「进入屏保后要求密码」）")
             }
         }
-        SystemProbe.displaySleep()
-        parts.append("屏幕已关闭")
-        privacyMode = true
+        parts.append(SystemProbe.displaySleep() ? "已请求熄屏" : "熄屏失败")
         banner = "合盖保活中：" + parts.joined(separator: "，") + "。"
     }
 
@@ -236,30 +236,36 @@ final class PowerKeeper: ObservableObject {
         if isActive {
             // 只管自己触发的那次；手动开的、Agent 触发的都不动
             if origin == .app && running.isEmpty {
-                stop(reason: "指定的 App 保活已结束", pauseRules: false)
+                stop(reason: "按 APP 保活已结束", pauseRules: false)
             }
             return
         }
         guard !running.isEmpty, !pausedRules.contains(.app) else { return }
-        start(lid: settings.appWatchLid, origin: .app)
+        start(lid: hasLid && settings.appWatchLid, origin: .app)
     }
 
     // MARK: - 开关
+
+    /// 开始、切换模式与运行中共用同一规则。接电偏好只约束普通保活。
+    static func powerBlock(_ battery: BatterySnapshot, lid: Bool, minimum: Int, requireAC: Bool) -> String? {
+        guard !battery.isOnAC else { return nil }
+        if battery.percentage < minimum { return "电量低于 \(minimum)%，请接入电源" }
+        if !lid && requireAC { return "普通保活已设为仅在接入电源时运行" }
+        return nil
+    }
+
+    private func powerBlock(lid: Bool) -> String? {
+        Self.powerBlock(battery, lid: lid, minimum: Int(settings.minBattery), requireAC: settings.requireAC)
+    }
 
     /// 返回不能开启的原因；空数组表示可以开
     func blockingReasons(lid: Bool) -> [String] {
         var reasons: [String] = []
         if lid {
             if !hasLid { reasons.append("此 Mac 不支持合盖保活") }
-            if !battery.isOnAC { reasons.append("合盖保活必须接电源") }
-            if battery.percentage < Int(settings.minBattery) {
-                reasons.append("电量 \(battery.percentage)% 低于下限 \(Int(settings.minBattery))%")
-            }
             if !privilegeGranted { reasons.append("还没有完成一次性授权") }
-        } else if !battery.isOnAC {
-            if settings.requireAC { reasons.append("请接入电源，或在设置中关闭接电要求") }
-            else if battery.percentage < Int(settings.minBattery) { reasons.append("电量低于 \(Int(settings.minBattery))%，请接入电源") }
         }
+        if let reason = powerBlock(lid: lid) { reasons.append(reason) }
         if SystemProbe.isThermalCritical() {
             reasons.append("机身温度压力为\(thermal)，需要先降温")
         }
@@ -439,15 +445,15 @@ final class PowerKeeper: ObservableObject {
             pausedRules.remove(.download)
             if origin == .download { stop(reason: "下载保活已结束", pauseRules: false) }
         } else if !isActive && network.fastSamples >= 2 && !pausedRules.contains(.download) {
-            start(lid: false, origin: .download)
+            start(lid: hasLid && settings.lidModeDefault, origin: .download)
         }
     }
 
     // MARK: - 显示器策略
 
-    /// 「允许显示器睡眠」是默认行为；用户在设置里关掉它，就额外持一根显示器断言。
+    /// 显示器常亮仅在保活期间且开盖时生效。
     private func applyDisplayPolicy() {
-        let want = isActive && !privacyMode && settings.preventDisplaySleep
+        let want = isActive && !lidClosed && !privacyMode && settings.preventDisplaySleep
         if want && displayAssertionID == 0 {
             var id: IOPMAssertionID = 0
             let name = "KeepOn - keep display awake" as CFString
@@ -473,8 +479,8 @@ final class PowerKeeper: ObservableObject {
             return
         }
 
-        if battery.percentage < Int(settings.minBattery) && !battery.isOnAC {
-            stop(reason: "电量低于 \(Int(settings.minBattery))%")
+        if let reason = powerBlock(lid: mode == .lid) {
+            stop(reason: reason)
             NSSound.beep()
             return
         }
@@ -485,14 +491,11 @@ final class PowerKeeper: ObservableObject {
             return
         }
 
-        if (mode == .lid || settings.requireAC) && !battery.isOnAC {
-            stop(reason: "电源已断开，保活已结束")
-            NSSound.beep()
-        }
     }
 
     private func evaluateAutoStart() {
         let active = settings.autoStart ? AgentBridge.activeSessions(graceMinutes: settings.graceMinutes) : []
+        if active != sessions { sessions = active }
         if active.isEmpty && pausedRules.contains(.auto) { pausedRules.remove(.auto) }
         if isActive {
             if origin == .auto && active.isEmpty {
@@ -501,7 +504,7 @@ final class PowerKeeper: ObservableObject {
             return
         }
         guard !active.isEmpty, !pausedRules.contains(.auto) else { return }
-        start(lid: settings.autoLid, origin: .auto)
+        start(lid: hasLid && settings.autoLid, origin: .auto)
     }
 
     // MARK: - 展示用

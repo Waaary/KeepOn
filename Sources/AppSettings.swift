@@ -14,6 +14,15 @@ struct WatchedApp: Codable, Identifiable, Equatable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     @Published var selectedTab = 0
+    @Published private(set) var launchAtLogin = LoginItem.isEnabled()
+    @Published private(set) var loginChangeFailed = false
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard !isolated else { launchAtLogin = enabled; return }
+        let success = enabled ? LoginItem.enable() : LoginItem.disable()
+        launchAtLogin = LoginItem.isEnabled()
+        loginChangeFailed = !success || launchAtLogin != enabled
+    }
 
     private enum Key {
         static let defaultSeconds = "defaultSeconds"
@@ -65,11 +74,11 @@ final class AppSettings: ObservableObject {
             Key.minBattery: 20.0,
             Key.requireAC: false,
             Key.autoStart: false,
-            Key.autoLid: false,
+            Key.autoLid: true,
             Key.graceMinutes: 10.0,
-            Key.lidModeDefault: false,
+            Key.lidModeDefault: true,
             Key.lockOnLid: true,
-            Key.appWatchLid: false,
+            Key.appWatchLid: true,
             Key.preventDisplaySleep: false,
             Key.downloadWatch: false
         ])

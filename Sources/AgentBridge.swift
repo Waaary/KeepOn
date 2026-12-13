@@ -3,7 +3,7 @@ import Foundation
 /// 与 Agent（Claude Code 等）的桥：hook 写文件，App 读文件判断「是否在干活」。
 enum AgentBridge {
 
-    struct Session: Identifiable {
+    struct Session: Identifiable, Equatable {
         let id: String
         let lastEvent: String
         let updatedAt: Date

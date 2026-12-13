@@ -99,8 +99,9 @@ enum SystemProbe {
     }
 
     /// 立刻熄屏。只关显示，进程和网络都还在跑。
-    static func displaySleep() {
-        _ = run("/usr/bin/pmset", ["displaysleepnow"])
+    @discardableResult
+    static func displaySleep() -> Bool {
+        run("/usr/bin/pmset", ["displaysleepnow"]).status == 0
     }
 
     // MARK: - 网络吞吐（「下载时保活」用）

@@ -40,6 +40,35 @@ enum AppWatcher {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
 
+    struct Installed: Identifiable, Sendable {
+        let id: String
+        let name: String
+        let url: URL
+    }
+
+    /// 在后台读取标准应用目录，不进入 .app 内部，也不启动应用。
+    static func installedApps() -> [Installed] {
+        let fm = FileManager.default
+        let roots = fm.urls(for: .applicationDirectory, in: [.userDomainMask, .localDomainMask, .systemDomainMask])
+        var apps: [Installed] = []
+        var seen = Set<String>()
+        for root in roots {
+            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+            for case let url as URL in files {
+                if Task.isCancelled { return [] }
+                guard url.pathExtension.lowercased() == "app", let bundle = Bundle(url: url),
+                      let id = bundle.bundleIdentifier, id != Bundle.main.bundleIdentifier,
+                      bundle.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool != true,
+                      seen.insert(id).inserted else { continue }
+                let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+                    ?? fm.displayName(atPath: url.path)
+                apps.append(Installed(id: id, name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name, url: url))
+            }
+        }
+        return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     /// 从用户选中的 .app 读出 bundle id 和名字
     static func info(at url: URL) -> Running? {
         guard let bundle = Bundle(url: url), let bundleID = bundle.bundleIdentifier else { return nil }

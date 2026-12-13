@@ -6,18 +6,10 @@ struct SettingsView: View {
     @EnvironmentObject private var keeper: PowerKeeper
     @EnvironmentObject private var settings: AppSettings
 
-    @State private var autoLaunch = LoginItem.isEnabled()
     @State private var busy = false
     @State private var authorizationMessage: String?
     @State private var showCandidates = PreviewState.showCandidates
     @State private var candidates: [AppWatcher.Running] = []
-
-    private var displaySleepBinding: Binding<Bool> {
-        Binding(
-            get: { !settings.preventDisplaySleep },
-            set: { settings.preventDisplaySleep = !$0 }
-        )
-    }
 
     var body: some View {
         TabView(selection: $settings.selectedTab) {
@@ -41,11 +33,7 @@ struct SettingsView: View {
     private var general: some View {
         Form {
             Section("启动") {
-                Toggle("开机自动启动", isOn: $autoLaunch)
-                    .onChange(of: autoLaunch) { _, value in
-                        if value { LoginItem.enable() } else { LoginItem.disable() }
-                        autoLaunch = LoginItem.isEnabled()
-                    }
+                LoginToggle()
                 Toggle("检测到 Agent 任务时自动开始", isOn: $settings.autoStart)
                 Toggle("自动开始时直接用合盖保活", isOn: $settings.autoLid)
                     .disabled(!settings.autoStart)
@@ -56,7 +44,7 @@ struct SettingsView: View {
                 Text("合盖保活时先锁屏再熄屏：内容不亮在别人眼前，解锁需要密码。关掉就只熄屏、不锁屏。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("允许显示器睡眠（跟系统设置走）", isOn: displaySleepBinding)
+                Toggle("开启显示器常亮", isOn: $settings.preventDisplaySleep)
                 Text(settings.preventDisplaySleep
                      ? "保活期间屏幕保持常亮，合盖时仍会熄屏。"
                      : "保活期间屏幕照常按系统设置关闭，任务不受影响。")
@@ -68,13 +56,13 @@ struct SettingsView: View {
             Section("Agent 判定") {
                 Stepper(value: $settings.graceMinutes, in: 1...60, step: 1) {
                     HStack {
-                        Text("会话空闲宽限期")
+                        Text("无活动多久后停止保活")
                         Spacer()
                         Text("\(Int(settings.graceMinutes)) 分钟")
                             .foregroundStyle(.secondary)
                     }
                 }
-                Text("由随包的 keepon-hook 在每次工具调用时写一条会话记录，超过宽限期没有新记录就认为任务结束。")
+                Text("Agent 通过 keepon-hook 报告活动。连续指定时间没有新记录时，KeepOn 会结束由 Agent 触发的保活。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -114,14 +102,14 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Toggle("仅在接入电源时保活", isOn: $settings.requireAC)
-                Text("合盖保活始终需要接入电源。使用电池时，电量低于下限会停止保活。")
+                Toggle("普通保活仅在接入电源时运行", isOn: $settings.requireAC)
+                Text("合盖保活不受此开关影响。使用电池时，电量低于下限会停止保活。")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("默认模式") {
-                Toggle("点开始时默认带合盖保活", isOn: $settings.lidModeDefault)
-                Text("开启后，面板上的主按钮会直接进入合盖保活（需要接电源与授权）。")
+                Toggle("默认开启合盖保活", isOn: $settings.lidModeDefault)
+                Text("适用于手动和下载保活。授权后，使用电池或外接电源均可合盖保活。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -207,12 +195,12 @@ struct SettingsView: View {
                 .buttonStyle(GhostButtonStyle(tint: Theme.teal))
             }
 
-            Toggle("触发时直接用合盖保活", isOn: $settings.appWatchLid)
+            Toggle("按 APP 保活时启用合盖模式", isOn: $settings.appWatchLid)
                 .font(.system(size: 12))
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .tint(Theme.teal)
-            Text("开启后，规则触发时直接进入合盖保活（需要接电源和授权）；关掉就只防空闲睡眠。")
+            Text("开启后，规则触发时直接进入合盖保活（需要授权）；关闭后只防止空闲睡眠。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -442,7 +430,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text("给长跑的 Agent 任务留一口气：菜单栏计时、三重熔断、合盖可选。默认只拦「空闲睡眠」，不碰系统休眠开关；只有打开合盖保活才动它，而且一结束就复位。")
+            Text("KeepOn 默认选择合盖保活。授权后，无论使用电池还是外接电源，都可以在保活期间合盖运行，默认锁屏并熄屏。")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -462,7 +450,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(GhostButtonStyle(tint: Theme.teal))
 
-                Text("首次启动会自动弹出，五步走完就能用。")
+                Text("也可从菜单栏面板底部打开使用引导。")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

@@ -105,7 +105,15 @@ enum SelfTest {
             check("释放断言", !stillThere, "已释放，断言表里消失")
         }
 
-        // 闸门：不接电源时合盖应被拦
+        // 模拟拔电和电量临界值，不写入系统睡眠设置。
+        func powerBlocked(_ percent: Int, onAC: Bool, lid: Bool = true, requireAC: Bool = false) -> Bool {
+            let snapshot = BatterySnapshot(percentage: percent, isOnAC: onAC, isPresent: true)
+            return PowerKeeper.powerBlock(snapshot, lid: lid, minimum: 20, requireAC: requireAC) != nil
+        }
+        check("电池合盖保活", !powerBlocked(60, onAC: false), "电量充足时无需外接电源")
+        check("合盖中拔电", !powerBlocked(60, onAC: true, requireAC: true) && !powerBlocked(60, onAC: false, requireAC: true), "普通模式的接电偏好不影响合盖")
+        check("合盖低电量保护", !powerBlocked(20, onAC: false) && powerBlocked(19, onAC: false) && !powerBlocked(19, onAC: true), "电池低于下限停止，接电后允许启动")
+        check("普通保活接电偏好", powerBlocked(60, onAC: false, lid: false, requireAC: true) && !powerBlocked(60, onAC: false, lid: false), "普通模式仍遵循设置")
         let keeperGate = PowerKeeper.shared.blockingReasons(lid: true)
         print("   合盖闸门当前结论：\(keeperGate.isEmpty ? "可以开启" : keeperGate.joined(separator: "；"))")
 
@@ -123,6 +131,19 @@ enum SelfTest {
             let consistent = AppWatcher.isRunning(sample.bundleID)
             check("运行判定一致", consistent, "\(sample.name) · \(sample.bundleID)")
         }
+
+        var input = DurationInput(3725)
+        check("自定义时长回填", input.hours == "1" && input.minutes == "2" && input.seconds == "5" && input.total == 3725, "1 时 2 分 5 秒")
+        input = DurationInput(0)
+        let empty = input.total == 0
+        input.seconds = "01"
+        check("自定义时长省略单位", empty && input.total == 1, "留空按零计算，最短 1 秒")
+        input = DurationInput(359999)
+        let upper = input.total == 359999
+        input.minutes = "60"
+        let overflow = input.total == nil
+        input.minutes = "-1"
+        check("自定义时长校验", upper && overflow && input.total == nil, "上限 99:59:59，拒绝越界和负数")
 
         var detector = DownloadDetector()
         let base = Date()
@@ -145,13 +166,38 @@ enum SelfTest {
         let backupAutoStart = settings.autoStart
         let backupDownload = settings.downloadWatch
         let backupDisplay = settings.preventDisplaySleep
+        check("合盖与隐私默认值", settings.lidModeDefault && settings.lockOnLid && settings.appWatchLid && settings.autoLid, "默认选择合盖保活，合盖锁屏并熄屏")
+        // 自动触发测试只验证普通断言，绝不修改系统睡眠开关。
+        settings.appWatchLid = false
+        settings.lidModeDefault = false
+        settings.autoLid = false
+        check("显示器常亮默认关闭", !backupDisplay, "未设置常亮时遵循系统熄屏策略")
         settings.watchedApps = []
         settings.autoStart = false
         settings.downloadWatch = false
         settings.preventDisplaySleep = false
 
         let keeper = PowerKeeper.shared
+        let installed = AppWatcher.installedApps()
+        check("已安装 App 去重", !installed.isEmpty && Set(installed.map(\.id)).count == installed.count, "共 \(installed.count) 个 App")
+        if let idle = installed.first(where: { !AppWatcher.isRunning($0.id) }) {
+            settings.addWatched(bundleID: idle.id, name: idle.name)
+            settings.addWatched(bundleID: idle.id, name: idle.name)
+            keeper.evaluateAppWatch()
+            check("预先添加未启动 App", settings.watchedApps.count == 1 && !keeper.isActive && !AppWatcher.isRunning(idle.id), "仅添加规则，不启动 App")
+            settings.removeWatched(bundleID: idle.id)
+        }
         keeper.start(lid: false, seconds: 60)
+        if !keeper.lidClosed {
+            settings.preventDisplaySleep = true
+            keeper.pump()
+            Thread.sleep(forTimeInterval: 0.3)
+            let held = SystemProbe.hasOwnAssertion(named: "keep display awake")
+            settings.preventDisplaySleep = false
+            keeper.pump()
+            Thread.sleep(forTimeInterval: 0.3)
+            check("显示器常亮开关", held && !SystemProbe.hasOwnAssertion(named: "keep display awake") && keeper.isActive, "关闭常亮只释放显示器断言")
+        }
         keeper.startPreset(300, lid: false)
         check("重新计时", keeper.isActive && keeper.sessionSeconds == 300 && keeper.remainingText == "05:00", "切换为 5 分钟")
         keeper.stop()
@@ -198,7 +244,7 @@ enum SelfTest {
             keeper.evaluateAppWatch()
             settings.addWatched(bundleID: sample.bundleID, name: sample.name)
             keeper.evaluateAppWatch()
-            settings.watchedApps = []
+            settings.removeWatched(bundleID: sample.bundleID)
             keeper.evaluateAppWatch()
             let released = !keeper.isActive
             check("按 App 触发与放开", autoStarted && named && released,

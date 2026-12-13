@@ -24,7 +24,9 @@ enum ScreenLock {
                 return lock() == 0
             }
         }
-        return fallback()
+        // 启动屏保不等于锁定成功。
+        _ = fallback()
+        return false
     }
 
     private static func fallback() -> Bool {
