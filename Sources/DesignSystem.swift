@@ -12,7 +12,7 @@ enum Theme {
         endPoint: .bottomTrailing
     )
 
-    static let panelWidth: CGFloat = 328
+    static let panelWidth: CGFloat = 368
 }
 
 /// 左上角的图标：合上盖子的笔记本，指示灯亮着，两侧还在发信号。

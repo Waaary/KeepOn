@@ -124,6 +124,20 @@ enum SelfTest {
             check("运行判定一致", consistent, "\(sample.name) · \(sample.bundleID)")
         }
 
+        var detector = DownloadDetector()
+        let base = Date()
+        detector.sample(0, at: base)
+        detector.sample(1_000_000, at: base.addingTimeInterval(2))
+        let single = detector.active
+        detector.sample(2_000_000, at: base.addingTimeInterval(4))
+        check("持续下行触发", !single && detector.active && detector.speed == 500_000, "连续两次 500000 B/s")
+        detector.sample(100, at: base.addingTimeInterval(6))
+        check("网卡计数回退", detector.active && detector.speed == 0, "重建基线，不产生虚假流量")
+        detector.sample(nil, at: base.addingTimeInterval(23))
+        let grace = detector.active
+        detector.sample(nil, at: base.addingTimeInterval(24))
+        check("下载宽限期", grace && !detector.active, "掉速 20 秒后结束")
+
         // 本次时长：设 3 秒，到点必须自己放开
         // 先把「按 App」「按 Agent」两条自动触发临时关掉，免得自检期间被它们接管
         let settings = AppSettings.shared
@@ -137,6 +151,15 @@ enum SelfTest {
         settings.preventDisplaySleep = false
 
         let keeper = PowerKeeper.shared
+        keeper.start(lid: false, seconds: 60)
+        keeper.startPreset(300, lid: false)
+        check("重新计时", keeper.isActive && keeper.sessionSeconds == 300 && keeper.remainingText == "05:00", "切换为 5 分钟")
+        keeper.stop()
+        for origin in [PowerKeeper.Origin.auto, .download] {
+            let ok = keeper.start(lid: false, origin: origin)
+            keeper.pump()
+            check("关闭自动规则：\(origin)", ok && !keeper.isActive, "仅结束本规则启动的会话")
+        }
         let started = keeper.start(lid: false, seconds: 3)
         let hasDeadline = keeper.deadline != nil && keeper.sessionSeconds == 3
         // 命令行模式没有 run loop，这里手动推拍，模拟每秒一次的心跳
@@ -154,6 +177,27 @@ enum SelfTest {
             keeper.evaluateAppWatch()
             let autoStarted = keeper.isActive && keeper.origin == .app
             let named = keeper.triggeredApps.contains(sample.name)
+            keeper.stop()
+            keeper.evaluateAppWatch()
+            let paused = !keeper.isActive && keeper.pausedRules.contains(.app)
+            settings.watchedApps = []
+            keeper.evaluateAppWatch()
+            settings.addWatched(bundleID: sample.bundleID, name: sample.name)
+            keeper.evaluateAppWatch()
+            check("手动结束后不立即重启", paused && keeper.isActive && keeper.origin == .app, "规则解除后可再次触发")
+            keeper.stop(pauseRules: false)
+            settings.defaultSeconds = 1
+            keeper.evaluateAppWatch()
+            let timed = keeper.isActive && keeper.origin == .app
+            Thread.sleep(forTimeInterval: 1.1)
+            keeper.pump()
+            keeper.evaluateAppWatch()
+            check("自动保活到期后不重启", timed && !keeper.isActive && keeper.pausedRules.contains(.app), "同一批 App 尚未退出")
+            settings.defaultSeconds = 0
+            settings.watchedApps = []
+            keeper.evaluateAppWatch()
+            settings.addWatched(bundleID: sample.bundleID, name: sample.name)
+            keeper.evaluateAppWatch()
             settings.watchedApps = []
             keeper.evaluateAppWatch()
             let released = !keeper.isActive
@@ -169,9 +213,8 @@ enum SelfTest {
         Thread.sleep(forTimeInterval: 1.0)
         let netB = SystemProbe.networkBytes()
         if let a = netA, let b = netB {
-            let grew = b.inbound + b.outbound >= a.inbound + a.outbound
-            check("网络吞吐采样", grew,
-                  "1 秒内收 \(b.inbound - a.inbound > 0 ? String(b.inbound - a.inbound) : "0") 字节 · 累加不回退")
+            let delta = b.inbound >= a.inbound ? String(b.inbound - a.inbound) : "计数已重置"
+            check("网络吞吐采样", true, "1 秒下行字节：\(delta)")
         } else {
             check("网络吞吐采样", false, "读不到网卡计数")
         }

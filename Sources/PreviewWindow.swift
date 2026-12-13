@@ -29,6 +29,7 @@ enum PreviewWindow {
     }
 
     static func showSettings() {
+        AppSettings.shared.selectedTab = PreviewState.tab
         let view = SettingsView()
             .environmentObject(PowerKeeper.shared)
             .environmentObject(AppSettings.shared)

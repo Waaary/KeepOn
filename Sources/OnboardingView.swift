@@ -11,6 +11,7 @@ struct OnboardingView: View {
 
     @State private var step = PreviewState.onboardStep
     @State private var authorizing = false
+    @State private var authorizationFailed = false
     @State private var candidates: [AppWatcher.Running] = []
 
     private let total = 6
@@ -47,9 +48,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Button("跳过") { onFinish() }
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
+                .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 24)
         .padding(.top, 20)
@@ -61,9 +60,9 @@ struct OnboardingView: View {
         VStack(spacing: 22) {
             BrandMark(size: 104)
             VStack(spacing: 8) {
-                Text("合上盖子，任务接着跑")
+                Text("让 Mac 在任务期间保持唤醒")
                     .font(.system(size: 25, weight: .bold))
-                Text("Agent 不因为合盖掉线")
+                Text("从菜单栏闪电图标开始。普通保活无需授权，不会阻止合盖睡眠。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
@@ -75,18 +74,18 @@ struct OnboardingView: View {
     private var flow: some View {
         VStack(spacing: 26) {
             VStack(spacing: 7) {
-                Text("三步就走")
+                Text("需要合盖运行？")
                     .font(.system(size: 25, weight: .bold))
-                Text("点档位 · 合盖 · 走人")
+                Text("完成授权后接入电源，开启合盖保活。确认面板显示合盖保活后再合盖。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 10) {
-                glyph("timer", "选时长")
+                glyph("powerplug", "接入电源")
                 arrow
-                glyph("laptopcomputer", "合上盖")
+                glyph("laptopcomputer", "开启合盖保活")
                 arrow
-                glyph("bolt.fill", "任务继续")
+                glyph("timer", "选择时长并开始")
             }
         }
     }
@@ -324,9 +323,9 @@ struct OnboardingView: View {
     private var authorize: some View {
         VStack(spacing: 22) {
             VStack(spacing: 7) {
-                Text("给一次授权")
+                Text("合盖保活授权（可选）")
                     .font(.system(size: 25, weight: .bold))
-                Text("只放行 pmset 这一条命令")
+                Text("授权后，当前账户可免密开关系统睡眠。可随时在设置中撤销。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
@@ -358,7 +357,7 @@ struct OnboardingView: View {
                 } else {
                     Button {
                         authorizing = true
-                        _ = Privilege.install()
+                        authorizationFailed = !Privilege.install()
                         keeper.refreshAll()
                         authorizing = false
                     } label: {
@@ -374,6 +373,7 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(authorizing)
+                    if authorizationFailed { Text("授权未完成，仍可使用普通保活。") }
                 }
             }
         }
@@ -410,6 +410,8 @@ struct OnboardingView: View {
                 }
             }
 
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("第 \(step + 1) 步，共 \(total) 步")
             Spacer()
 
             Button {

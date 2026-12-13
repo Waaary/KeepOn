@@ -13,6 +13,7 @@ struct WatchedApp: Codable, Identifiable, Equatable {
 /// 用户偏好。全部落在 UserDefaults，键名集中在这里，避免散落。
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
+    @Published var selectedTab = 0
 
     private enum Key {
         static let defaultSeconds = "defaultSeconds"
@@ -53,13 +54,16 @@ final class AppSettings: ObservableObject {
 
     var hasTimeLimit: Bool { defaultSeconds > 0 }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let isolated: Bool
 
     private init() {
+        isolated = CommandLine.arguments.contains { $0 == "--selftest" || $0.hasPrefix("--preview") || $0 == "--demo" }
+        defaults = isolated ? UserDefaults(suiteName: "KeepOn.test.\(UUID().uuidString)")! : .standard
         defaults.register(defaults: [
             Key.defaultSeconds: 0,
             Key.minBattery: 20.0,
-            Key.requireAC: true,
+            Key.requireAC: false,
             Key.autoStart: false,
             Key.autoLid: false,
             Key.graceMinutes: 10.0,
@@ -82,7 +86,7 @@ final class AppSettings: ObservableObject {
         preventDisplaySleep = defaults.bool(forKey: Key.preventDisplaySleep)
         downloadWatch = defaults.bool(forKey: Key.downloadWatch)
 
-        migrateIfNeeded()
+        if !isolated { migrateIfNeeded() }
     }
 
     /// v1 默认 4 小时；v2 起默认不限制；v3 改用秒，并且支持按 App 触发。
@@ -102,10 +106,12 @@ final class AppSettings: ObservableObject {
     }
 
     private func save(_ value: Any, _ key: String) {
+        guard !isolated else { return }
         defaults.set(value, forKey: key)
     }
 
     private func saveWatched() {
+        guard !isolated else { return }
         guard let data = try? JSONEncoder().encode(watchedApps) else { return }
         defaults.set(data, forKey: Key.watchedApps)
     }

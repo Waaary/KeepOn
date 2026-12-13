@@ -8,7 +8,7 @@ struct SettingsView: View {
 
     @State private var autoLaunch = LoginItem.isEnabled()
     @State private var busy = false
-    @State private var tab = PreviewState.tab
+    @State private var authorizationMessage: String?
     @State private var showCandidates = PreviewState.showCandidates
     @State private var candidates: [AppWatcher.Running] = []
 
@@ -20,10 +20,10 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: $settings.selectedTab) {
             general.tabItem { Label("通用", systemImage: "gearshape") }.tag(0)
-            gates.tabItem { Label("闸门", systemImage: "shield.lefthalf.filled") }.tag(1)
-            apps.tabItem { Label("触发与按 App", systemImage: "app.badge.checkmark") }.tag(2)
+            gates.tabItem { Label("保活条件", systemImage: "shield.lefthalf.filled") }.tag(1)
+            apps.tabItem { Label("自动化", systemImage: "app.badge.checkmark") }.tag(2)
             authorize.tabItem { Label("授权", systemImage: "key") }.tag(3)
             about.tabItem { Label("关于", systemImage: "info.circle") }.tag(4)
         }
@@ -51,14 +51,14 @@ struct SettingsView: View {
                     .disabled(!settings.autoStart)
             }
 
-            Section("合盖时") {
+            Section("屏幕与锁定") {
                 Toggle("合盖后锁定屏幕", isOn: $settings.lockOnLid)
                 Text("合盖保活时先锁屏再熄屏：内容不亮在别人眼前，解锁需要密码。关掉就只熄屏、不锁屏。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("允许显示器睡眠（跟系统设置走）", isOn: displaySleepBinding)
                 Text(settings.preventDisplaySleep
-                     ? "现在会额外持一根显示器断言：保活期间屏幕一直亮着，比较费电。"
+                     ? "保活期间屏幕保持常亮，合盖时仍会熄屏。"
                      : "保活期间屏幕照常按系统设置关闭，任务不受影响。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -114,7 +114,9 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Toggle("非合盖模式也要求接电源", isOn: $settings.requireAC)
+                Toggle("仅在接入电源时保活", isOn: $settings.requireAC)
+                Text("合盖保活始终需要接入电源。使用电池时，电量低于下限会停止保活。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("默认模式") {
@@ -148,7 +150,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("", isOn: $settings.downloadWatch)
+                Toggle("下载时保活", isOn: $settings.downloadWatch)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -246,7 +248,7 @@ struct SettingsView: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 4)
-            Toggle("", isOn: Binding(
+            Toggle("为 \(app.name) 启用保活", isOn: Binding(
                 get: { app.enabled },
                 set: { _ in settings.toggleWatched(bundleID: app.bundleID) }
             ))
@@ -376,23 +378,23 @@ struct SettingsView: View {
                     let ok = Privilege.install()
                     busy = false
                     keeper.refreshAll()
-                    keeper.banner = ok ? "授权完成，可以开启合盖保活了。" : "授权未完成。"
+                    authorizationMessage = ok ? nil : "授权未完成，仍可使用普通保活。"
                 } label: {
                     Text(busy ? "等待系统弹窗…" : "去授权")
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(busy)
+                .disabled(busy || keeper.privilegeGranted)
 
                 Button {
                     busy = true
-                    Privilege.uninstall()
+                    authorizationMessage = Privilege.uninstall() ? nil : "未能撤销授权。"
                     busy = false
                     keeper.refreshAll()
                 } label: {
                     Text("撤销授权")
                 }
                 .buttonStyle(GhostButtonStyle(tint: Theme.danger))
-                .disabled(busy || !keeper.privilegeGranted)
+                .disabled(busy || !keeper.privilegeGranted || keeper.mode == .lid || keeper.systemSleepDisabled)
             }
 
             Divider()
@@ -405,7 +407,18 @@ struct SettingsView: View {
                     .foregroundStyle(keeper.systemSleepDisabled ? Theme.warn : .secondary)
             }
 
-            Text("卸载 App 前请先撤销授权，否则 /etc/sudoers.d 里会留下一条没人用的规则。")
+            if keeper.mode == .lid {
+                Text("请先关闭合盖保活，再撤销授权。")
+            } else if keeper.systemSleepDisabled {
+                Text("恢复后 Mac 将按系统设置睡眠。这也会覆盖其他工具对睡眠开关的修改。")
+                    .font(.callout)
+                Button("恢复系统睡眠") {
+                    authorizationMessage = keeper.restoreSleep() ? "系统睡眠已恢复。" : "恢复失败，请检查授权后重试。"
+                }
+                .disabled(!keeper.privilegeGranted || busy)
+            }
+            if let authorizationMessage { Text(authorizationMessage).font(.callout) }
+            Text("卸载 KeepOn 前，请先撤销授权。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

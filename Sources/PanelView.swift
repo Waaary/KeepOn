@@ -1,452 +1,231 @@
 import SwiftUI
 import AppKit
 
-/// 面板的目标：一屏看全、一下点到位。
-/// 上面是「这一次要保多久」，中间是开始/结束，下面是四个开关。没有第二层菜单。
 struct PanelView: View {
     @EnvironmentObject private var keeper: PowerKeeper
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.openSettings) private var openSettings
-
     @State private var hours = 0
     @State private var minutes = 0
     @State private var seconds = 0
-    @State private var loaded = false
+    @State private var lidDraft = false
 
-    private var draftSeconds: Int { hours * 3600 + minutes * 60 + seconds }
+    private var draft: Int { hours * 3600 + minutes * 60 + seconds }
+    private var wantsLid: Bool { keeper.isActive ? keeper.mode == .lid : lidDraft }
+    private var blocked: String? {
+        keeper.isActive ? nil : keeper.blockingReasons(lid: wantsLid).first
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-            if let banner = keeper.banner {
-                bannerView(banner)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                BrandMark(size: 28).accessibilityHidden(true)
+                Text("KeepOn").font(.headline)
+                Spacer()
+                StatusPill(active: keeper.isActive, text: keeper.isActive ? keeper.mode.title : "未开启")
             }
-            timerBlock
-            presetRow
-            customRow
-            actionButton
-            switchCard
+            notices
+            if keeper.isActive { timer }
+            modeRow
+            Divider()
+            presets
+            action
+            Divider()
+            row("display", "允许显示器睡眠", settings.preventDisplaySleep ? "保活时保持屏幕常亮" : "按系统设置熄屏") {
+                Toggle("允许显示器睡眠", isOn: Binding(get: { !settings.preventDisplaySleep }, set: { settings.preventDisplaySleep = !$0 }))
+            }
+            row("app.badge.checkmark", "按 App 保活", appHint) {
+                Button(settings.watchedApps.isEmpty ? "添加…" : "管理…") { showSettings(2) }
+            }
+            row("arrow.down.circle", "下载时保活", downloadHint) {
+                Toggle("下载时保活", isOn: $settings.downloadWatch)
+            }
+            Divider()
             footer
         }
-        .padding(13)
-        .frame(width: Theme.panelWidth)
-        .onAppear {
-            keeper.refreshAll()
-            guard !loaded else { return }
-            load(settings.defaultSeconds)
-            loaded = true
+        .toggleStyle(.switch)
+        .padding(16).frame(width: Theme.panelWidth)
+        .onAppear { keeper.refreshAll(); resetDraft() }
+        .onChange(of: keeper.isActive) { _, active in if !active { resetDraft() } }
+        .onChange(of: settings.defaultSeconds) { _, _ in resetDraft() }
+        .onChange(of: settings.lidModeDefault) { _, value in lidDraft = value }
+    }
+
+    private func resetDraft() {
+        let value = settings.defaultSeconds
+        hours = value / 3600
+        minutes = value / 60 % 60
+        seconds = value % 60
+        lidDraft = settings.lidModeDefault
+    }
+
+    private func showSettings(_ tab: Int) {
+        settings.selectedTab = tab
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
+    }
+
+    @ViewBuilder private var notices: some View {
+        if keeper.systemSleepDisabled && keeper.mode != .lid {
+            HStack {
+                Label("系统睡眠已关闭", systemImage: "exclamationmark.triangle.fill")
+                Spacer()
+                Button("检查…") { showSettings(3) }
+            }.font(.callout)
         }
-    }
-
-    private func load(_ total: Int) {
-        hours = total / 3600
-        minutes = (total % 3600) / 60
-        seconds = total % 60
-    }
-
-    // MARK: - 头部
-
-    private var header: some View {
-        HStack(spacing: 9) {
-            BrandMark(size: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("KeepOn")
-                    .font(.system(size: 13.5, weight: .semibold))
-                Text(subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            StatusPill(active: keeper.isActive, text: keeper.isActive ? "运行中" : "未开启")
-        }
-    }
-
-    private var subtitle: String {
-        if keeper.isActive { return keeper.mode.title }
-        return "合盖任务接着跑"
-    }
-
-    private func bannerView(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 9))
-                .foregroundStyle(Theme.warn)
-            Text(text)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Theme.warn.opacity(0.12))
-        )
-    }
-
-    // MARK: - 计时
-
-    private var timerBlock: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(keeper.isActive ? keeper.elapsedText : "00:00")
-                .font(.system(size: 29, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(
-                    keeper.isActive
-                        ? AnyShapeStyle(Theme.gradient)
-                        : AnyShapeStyle(Color.secondary.opacity(0.45))
-                )
-            Spacer()
-            Text(timerCaption)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(.top, 1)
-    }
-
-    private var timerCaption: String {
-        guard keeper.isActive else { return "还没开始" }
-        if let remaining = keeper.remainingText {
-            return "还剩 \(remaining)\n本次 \(keeper.limitText)"
-        }
-        return "不限时\n想停就停"
-    }
-
-    // MARK: - 一键档位
-
-    private var presetRow: some View {
-        HStack(spacing: 4) {
-            ForEach(Self.presets, id: \.seconds) { preset in
-                presetChip(preset)
-            }
-        }
-    }
-
-    private struct Preset: Identifiable {
-        let title: String
-        let seconds: Int
-        var id: Int { seconds }
-    }
-
-    private static let presets: [Preset] = [
-        Preset(title: "∞", seconds: 0),
-        Preset(title: "5m", seconds: 300),
-        Preset(title: "15m", seconds: 900),
-        Preset(title: "30m", seconds: 1800),
-        Preset(title: "1h", seconds: 3600),
-        Preset(title: "2h", seconds: 7200),
-        Preset(title: "4h", seconds: 14400)
-    ]
-
-    /// 点一下就直接按这一档开（参考 Amphetamine 的一键会话），不用「选完再点开始」。
-    private func presetChip(_ preset: Preset) -> some View {
-        let selected = keeper.isActive
-            ? keeper.sessionSeconds == preset.seconds
-            : draftSeconds == preset.seconds
-        return Button {
-            load(preset.seconds)
-            keeper.startPreset(preset.seconds, lid: settings.lidModeDefault && keeper.privilegeGranted)
-        } label: {
-            Text(preset.title)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(selected ? Theme.teal.opacity(0.18) : Color.primary.opacity(0.05))
-                )
-                .foregroundStyle(selected ? Theme.teal : Color.secondary)
-        }
-        .buttonStyle(.plain)
-        .help(preset.seconds == 0 ? "不限时" : "保活 \(preset.title)")
-    }
-
-    // MARK: - 自定义时长
-
-    private var customRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "timer")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-            unitStepper("时", value: $hours, range: 0...99)
-            unitStepper("分", value: $minutes, range: 0...59)
-            unitStepper("秒", value: $seconds, range: 0...59)
-            Spacer(minLength: 0)
-        }
-        .disabled(keeper.isActive)
-        .opacity(keeper.isActive ? 0.4 : 1)
-    }
-
-    private func unitStepper(_ unit: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        HStack(spacing: 2) {
-            Text("\(value.wrappedValue)")
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .frame(minWidth: 18)
-            Text(unit)
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-            VStack(spacing: 1) {
-                stepArrow("chevron.up") {
-                    value.wrappedValue = min(range.upperBound, value.wrappedValue + 1)
+        if let message = blocked ?? keeper.banner {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: blocked == nil ? "info.circle" : "exclamationmark.triangle")
+                Text(message).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if blocked == nil {
+                    Button("关闭提示", systemImage: "xmark.circle.fill") { keeper.banner = nil }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).help("关闭提示")
                 }
-                stepArrow("chevron.down") {
-                    value.wrappedValue = max(range.lowerBound, value.wrappedValue - 1)
+            }.font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var timer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(keeper.elapsedText).font(.system(size: 30, weight: .medium, design: .rounded))
+                    .accessibilityLabel("已保活 \(keeper.elapsedText)")
+                Spacer()
+                Text(keeper.remainingText.map { "剩余 \($0)" } ?? "不限时").foregroundStyle(.secondary)
+            }.monospacedDigit()
+            if keeper.sessionSeconds > 0 {
+                ProgressView(value: min(keeper.elapsed, Double(keeper.sessionSeconds)), total: Double(keeper.sessionSeconds))
+                    .accessibilityLabel("本次保活进度")
+            }
+            HStack {
+                Text(source)
+                Spacer()
+                if keeper.wasInterrupted { Label("睡眠曾中断保活", systemImage: "moon.zzz") }
+            }.font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var source: String {
+        switch keeper.origin {
+        case .manual: return "手动开始"
+        case .auto: return "Agent 任务"
+        case .app: return "App 自动开始"
+        case .download: return "下载自动开始"
+        }
+    }
+
+    private var presets: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(keeper.isActive ? (keeper.origin == .manual ? "重新计时" : "重新计时（转为手动）") : "快速开始")
+                .font(.subheadline.weight(.medium))
+            HStack(spacing: 4) {
+                ForEach([0, 300, 900, 1800, 3600, 7200, 14400], id: \.self) { value in
+                    let title = AppSettings.durationText(value)
+                    Button {
+                        keeper.startPreset(value, lid: wantsLid)
+                    } label: {
+                        Text(value == 0 ? "不限" : value < 3600 ? "\(value / 60)分" : "\(value / 3600)时")
+                            .frame(maxWidth: .infinity).lineLimit(1)
+                    }
+                    .controlSize(.small)
+                    .accessibilityLabel((keeper.isActive ? "重新计时，" : "开始保活，") + title)
+                    .help(keeper.isActive ? "从现在起手动保活：\(title)" : "开始保活：\(title)")
                 }
+            }.disabled(blocked != nil)
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        if keeper.isActive {
+            Button { keeper.stop() } label: {
+                Label("结束保活", systemImage: "stop.fill").frame(maxWidth: .infinity)
+            }.controlSize(.large)
+        } else {
+            HStack {
+                Text("自定").foregroundStyle(.secondary)
+                Spacer()
+                unit("时", $hours, 99)
+                unit("分", $minutes, 59)
+                unit("秒", $seconds, 59)
+            }
+            Button {
+                keeper.start(lid: wantsLid, seconds: draft)
+            } label: {
+                Label("开始\(wantsLid ? "合盖" : "")保活 · \(AppSettings.durationText(draft))", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(blocked != nil)
+        }
+    }
+
+    private func unit(_ label: String, _ value: Binding<Int>, _ maximum: Int) -> some View {
+        Stepper(value: value, in: 0...maximum) {
+            Text("\(value.wrappedValue) \(label)").monospacedDigit().frame(width: 42, alignment: .trailing)
+        }.fixedSize()
+    }
+
+    private var modeRow: some View {
+        row("laptopcomputer", "合盖保活", lidHint) {
+            if !keeper.privilegeGranted && keeper.hasLid {
+                Button("授权…") { showSettings(3) }
+            }
+            if keeper.privilegeGranted || wantsLid {
+                Toggle("合盖保活", isOn: Binding(get: { wantsLid }, set: { enabled in
+                    if keeper.isActive { keeper.changeLidMode(enabled) }
+                    else { lidDraft = enabled }
+                }))
+                .disabled(!wantsLid && (!keeper.hasLid || !keeper.battery.isOnAC))
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-        )
-    }
-
-    private func stepArrow(_ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 6.5, weight: .bold))
-                .foregroundStyle(.secondary)
-                .frame(width: 14, height: 8)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - 主按钮
-
-    private var actionButton: some View {
-        Group {
-            if keeper.isActive {
-                Button {
-                    keeper.stop(reason: "手动关闭")
-                } label: {
-                    Text("结束保活")
-                }
-                .buttonStyle(DangerButtonStyle())
-            } else {
-                Button {
-                    keeper.start(
-                        lid: settings.lidModeDefault && keeper.privilegeGranted,
-                        seconds: draftSeconds
-                    )
-                } label: {
-                    Text(startTitle)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-            }
-        }
-    }
-
-    private var startTitle: String {
-        let limit = draftSeconds == 0 ? "不限时" : AppSettings.durationText(draftSeconds)
-        return settings.lidModeDefault ? "开始 · 合盖也跑 · \(limit)" : "开始 · \(limit)"
-    }
-
-    // MARK: - 开关区
-
-    private var switchCard: some View {
-        Card {
-            VStack(spacing: 0) {
-                switchRow(
-                    icon: "laptopcomputer",
-                    title: "合盖保活",
-                    hint: lidHint,
-                    isOn: lidBinding,
-                    enabled: keeper.hasLid && keeper.privilegeGranted
-                )
-                divider
-                switchRow(
-                    icon: "display",
-                    title: "允许熄屏",
-                    hint: settings.preventDisplaySleep ? "屏幕跟着常亮，费电但看得见" : "屏幕该黑就黑，任务照跑",
-                    isOn: displayBinding,
-                    enabled: true
-                )
-                divider
-                switchRow(
-                    icon: "app.badge.checkmark",
-                    title: "按 App 保活",
-                    hint: appWatchHint,
-                    isOn: appWatchBinding,
-                    enabled: !settings.watchedApps.isEmpty
-                )
-                divider
-                switchRow(
-                    icon: "arrow.down.circle",
-                    title: "下载时保活",
-                    hint: downloadHint,
-                    isOn: downloadBinding,
-                    enabled: true
-                )
-            }
-        }
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.06))
-            .frame(height: 1)
-            .padding(.leading, 24)
-    }
-
-    private func switchRow(
-        icon: String,
-        title: String,
-        hint: String,
-        isOn: Binding<Bool>,
-        enabled: Bool
-    ) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 11))
-                .foregroundStyle(isOn.wrappedValue ? Theme.teal : Color.secondary.opacity(0.7))
-                .frame(width: 16)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
-                Text(hint)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .tint(Theme.teal)
-                .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.4)
-        }
-        .padding(.vertical, 6)
     }
 
     private var lidHint: String {
-        if !keeper.hasLid { return "这台机器没有屏幕盖" }
-        if !keeper.privilegeGranted { return "先去「设置 → 授权」" }
-        if !keeper.battery.isOnAC { return "插上电源后才能开" }
-        if keeper.mode == .lid {
-            return "合盖后\(settings.lockOnLid ? "锁屏 + " : "")熄屏，任务不停"
-        }
-        return "接电源 · 电量 ≥ \(Int(settings.minBattery))% · 到点放开"
+        if !keeper.hasLid { return "此 Mac 不支持合盖保活" }
+        if !keeper.privilegeGranted { return "普通保活无需授权" }
+        if !keeper.battery.isOnAC { return "请接入电源" }
+        if !wantsLid { return "仅防止空闲睡眠" }
+        return settings.lockOnLid ? "合盖时锁屏并熄屏" : "合盖时仅熄屏，不锁定"
     }
 
-    private var appWatchHint: String {
-        let count = settings.watchedApps.filter(\.enabled).count
-        if count == 0 { return "还没添加规则，去设置里加" }
-        if keeper.triggeredApps.isEmpty { return "\(count) 条规则 · 都没在跑" }
-        let names = keeper.triggeredApps.prefix(2).joined(separator: "、")
-        let more = keeper.triggeredApps.count > 2 ? " 等 \(keeper.triggeredApps.count) 个" : ""
-        return "\(names)\(more) 在跑\(keeper.origin == .app ? " · 已保活" : "")"
+    private var appHint: String {
+        if keeper.pausedRules.contains(.app) { return "已暂停，等待相关 App 退出" }
+        if !keeper.triggeredApps.isEmpty { return keeper.triggeredApps.joined(separator: "、") + " 正在运行" }
+        if settings.watchedApps.isEmpty { return "尚未添加 App" }
+        return "已启用 \(settings.watchedApps.filter(\.enabled).count) 条规则"
     }
 
     private var downloadHint: String {
-        guard settings.downloadWatch else { return "有持续下载时自动开始" }
-        if keeper.origin == .download { return "正在下载 · 已自动保活" }
-        if keeper.downloadSpeed > 0 { return "当前 \(speedText(keeper.downloadSpeed))" }
-        return "等下载开始"
+        if !settings.downloadWatch { return "持续下载时自动开始" }
+        if keeper.pausedRules.contains(.download) { return "已暂停，等待本次下载结束" }
+        return "当前下行 " + ByteCountFormatter.string(fromByteCount: Int64(keeper.downloadSpeed), countStyle: .binary) + "/s"
     }
 
-    private func speedText(_ bytes: Double) -> String {
-        if bytes > 1024 * 1024 { return String(format: "%.1f MB/s", bytes / 1024 / 1024) }
-        return String(format: "%.0f KB/s", bytes / 1024)
-    }
-
-    private var displayBinding: Binding<Bool> {
-        Binding(
-            get: { !settings.preventDisplaySleep },
-            set: { settings.preventDisplaySleep = !$0 }
-        )
-    }
-
-    private var appWatchBinding: Binding<Bool> {
-        Binding(
-            get: { settings.watchedApps.contains { $0.enabled } },
-            set: { on in
-                for index in settings.watchedApps.indices {
-                    settings.watchedApps[index].enabled = on
-                }
-                keeper.evaluateAppWatch()
+    private func row<Control: View>(_ icon: String, _ title: String, _ hint: String,
+                                    @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon).frame(width: 19).foregroundStyle(.secondary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(hint).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(hint)
             }
-        )
-    }
-
-    private var downloadBinding: Binding<Bool> {
-        Binding(
-            get: { settings.downloadWatch },
-            set: { settings.downloadWatch = $0 }
-        )
-    }
-
-    private var lidBinding: Binding<Bool> {
-        Binding(
-            get: { keeper.isActive && keeper.mode == .lid },
-            set: { on in
-                if on {
-                    if keeper.isActive { keeper.stop(reason: "切换为合盖保活") }
-                    keeper.start(lid: true)
-                } else if keeper.mode == .lid {
-                    keeper.stop(reason: "关闭合盖保活")
-                }
-            }
-        )
-    }
-
-    // MARK: - 底部
-
-    private var footer: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 5) {
-                Image(systemName: "moon.zzz")
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(.tertiary)
-                Text("距上次睡眠 \(keeper.sinceLastSleepText)")
-                Text("·")
-                Text("已开机 \(keeper.uptimeText)")
-                if keeper.wasInterrupted {
-                    Text("·")
-                    Text("被打断过")
-                        .foregroundStyle(Theme.warn)
-                }
-                Spacer()
-            }
-            .font(.system(size: 9.5))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-
-            HStack(spacing: 6) {
-                Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openSettings()
-                } label: {
-                    Label("设置", systemImage: "slider.horizontal.3")
-                }
-                .buttonStyle(GhostButtonStyle())
-
-                Button {
-                    keeper.refreshAll()
-                } label: {
-                    Label("刷新", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(GhostButtonStyle())
-
-                Spacer()
-
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
-                    Label("退出", systemImage: "power")
-                }
-                .buttonStyle(GhostButtonStyle(tint: .secondary))
-            }
+            Spacer(minLength: 2)
+            control().labelsHidden().controlSize(.small).fixedSize()
         }
-        .padding(.top, 1)
+    }
+
+    @ViewBuilder private var footer: some View {
+        HStack {
+            Text("距上次睡眠 \(keeper.sinceLastSleepText)")
+            Spacer()
+            Text("已开机 \(keeper.uptimeText)")
+        }.font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Button("设置…", systemImage: "gearshape") { showSettings(settings.selectedTab) }.keyboardShortcut(",")
+            Button("刷新", systemImage: "arrow.clockwise") { keeper.refreshAll() }
+                .labelStyle(.iconOnly).help("刷新系统状态")
+            Spacer()
+            Button("退出 KeepOn") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        }.buttonStyle(.borderless)
     }
 }
 
@@ -454,14 +233,11 @@ struct MenuBarLabel: View {
     @ObservedObject var keeper: PowerKeeper
 
     var body: some View {
-        if keeper.isActive {
-            HStack(spacing: 4) {
-                Image(systemName: "bolt.fill")
-                Text(keeper.elapsedText)
-                    .monospacedDigit()
-            }
-        } else {
-            Image(systemName: "bolt.slash")
+        HStack(spacing: 4) {
+            Image(systemName: keeper.isActive ? "bolt.fill" : "bolt.slash")
+            if keeper.isActive { Text(keeper.elapsedText).monospacedDigit() }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(keeper.isActive ? "KeepOn，\(keeper.mode.title)，已运行 \(keeper.elapsedText)" : "KeepOn，未开启")
     }
 }
